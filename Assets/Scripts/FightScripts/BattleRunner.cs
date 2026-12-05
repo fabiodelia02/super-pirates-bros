@@ -1,0 +1,256 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Rpg.Combat
+{
+    /// <summary>Dati serializzabili dal Inspector: alternativa alle liste quando non vuoi usare i cubi.</summary>
+    [Serializable]
+    public sealed class CombatantSetup
+    {
+        public string Name = "Eroe";
+        public int MaxHp = 100;
+        public int Attack = 12;
+        public int Defense = 5;
+        public int Speed = 10;
+    }
+
+    /// <summary>
+    /// Ponte tra Unity e il motore: costruisce la battaglia e gestisce l'input del player
+    /// tramite TaskCompletionSource, che il menu completa alla pressione di Invio.
+    /// I dati arrivano dai cubi con PlayerBehavior, oppure dalle liste dell'Inspector.
+    /// </summary>
+    public class BattleRunner : MonoBehaviour
+    {
+        [Header("Origine dei combattenti")]
+        [Tooltip("Attivo: legge i dati dai cubi con PlayerBehavior presenti in scena. Spento: usa le due liste qui sotto.")]
+        public bool buildFromSceneCubes = true;
+
+        [Header("Squadra (usata solo se buildFromSceneCubes e' spento)")]
+        public List<CombatantSetup> Party = new List<CombatantSetup>();
+
+        [Header("Nemici (usata solo se buildFromSceneCubes e' spento)")]
+        public List<CombatantSetup> Enemies = new List<CombatantSetup>();
+
+        [Header("Ordine dei turni")]
+        [Tooltip("Attivo: iniziativa a carica (la velocita' decide anche la frequenza). Spento: fasi alternate.")]
+        public bool useChargeTimeInitiative = false;
+
+        [Tooltip("Punti azione necessari per agire (solo con iniziativa a carica).")]
+        public float chargeThreshold = 100f;
+
+        [Header("Fine battaglia")]
+        [Tooltip("Se vince la squadra del giocatore, torna alla worldmap dopo il messaggio di vittoria.")]
+        public bool returnToWorldMapOnVictory = true;
+
+        [Tooltip("Nome esatto della scena della worldmap.")]
+        public string worldMapSceneName = "WorldMap";
+
+        [Tooltip("Secondi di attesa per leggere il messaggio di vittoria prima del cambio scena.")]
+        public float returnToWorldMapDelay = 2.5f;
+
+        public BattleSystem Battle { get; private set; }
+        public Team? Winner { get; private set; }
+        public bool IsRunning { get; private set; }
+
+        public event Action<string> LogAdded;
+        public event Action<Combatant> TurnChanged;
+        public event Action<Team?> BattleFinished;
+
+        private TaskCompletionSource<IBattleAction> _pendingPlayerAction;
+
+        private void Start()
+        {
+            BeginBattle();
+        }
+
+        /// <summary>Punto di ingresso (Start o bottone UI). async void solo qui, al confine con il motore.</summary>
+        public async void BeginBattle()
+        {
+            if (IsRunning) return;
+
+            List<Combatant> combatants = BuildCombatants();
+            if (combatants.Count == 0)
+            {
+                Debug.LogWarning("[Battle] Nessun combattente: metti PlayerBehavior sui cubi oppure riempi le liste del BattleRunner.");
+                return;
+            }
+
+            if (!HasTeam(combatants, Team.Player) || !HasTeam(combatants, Team.Enemy))
+            {
+                Debug.LogWarning("[Battle] Servono combattenti sia Player sia Enemy: controlla il campo Team dei cubi.");
+                return;
+            }
+
+            IsRunning = true;
+            _pendingPlayerAction = null;
+
+            try
+            {
+                Winner = await RunAsync(combatants);
+                Debug.Log("Battaglia conclusa. Vincitore: " + (Winner.HasValue ? Winner.ToString() : "pareggio"));
+                Winner = await RunAsync(combatants);
+                Debug.Log("Battaglia conclusa. Vincitore: " + (Winner.HasValue ? Winner.ToString() : "pareggio"));
+
+                if (Winner == Team.Player && returnToWorldMapOnVictory)
+                {
+                    StartCoroutine(ReturnToWorldMapRoutine());
+                }
+            }
+            
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+            
+            
+            finally
+            {
+                IsRunning = false;
+            }
+        }
+
+        private async Task<Team?> RunAsync(List<Combatant> combatants)
+        {
+            BattleContext context = new BattleContext(combatants);
+            context.MessageAdded += OnMessage;
+
+            TurnScheduler scheduler = useChargeTimeInitiative
+                ? (TurnScheduler)new ChargeTimeScheduler(chargeThreshold)
+                : new AlternatingScheduler();
+
+            Battle = new BattleSystem(context, scheduler);
+            Battle.TurnStarted += actor => { if (TurnChanged != null) TurnChanged(actor); };
+            Battle.BattleEnded += winner => { if (BattleFinished != null) BattleFinished(winner); };
+
+            ITurnController playerController = new PlayerTurnController(RequestPlayerActionAsync);
+            ITurnController enemyController = new RandomAiController();
+
+            BattleLoop loop = new BattleLoop(Battle, playerController, enemyController, PresentResultAsync);
+            return await loop.RunAsync();
+        }
+
+        private List<Combatant> BuildCombatants()
+        {
+            if (buildFromSceneCubes)
+            {
+                List<Combatant> fromScene = BuildFromScene();
+                if (fromScene.Count > 0) return fromScene;
+                Debug.LogWarning("[Battle] Nessun PlayerBehavior attivo in scena: uso le liste dell'Inspector.");
+            }
+
+            return BuildFromLists();
+        }
+
+        /// <summary>Un Combatant per ogni cubo con PlayerBehavior, ordinati per Id (p0, p1, p2, e0).</summary>
+        private static List<Combatant> BuildFromScene()
+        {
+            PlayerBehavior[] found = FindObjectsOfType<PlayerBehavior>();
+            List<PlayerBehavior> cubes = new List<PlayerBehavior>(found);
+            cubes.Sort(CompareById);
+
+            List<Combatant> combatants = new List<Combatant>(cubes.Count);
+            HashSet<string> usedIds = new HashSet<string>();
+
+            for (int i = 0; i < cubes.Count; i++)
+            {
+                PlayerBehavior cube = cubes[i];
+
+                // Id ripetuti (es. tutti lasciati a "p0") romperebbero la ricerca per id: li rendo unici.
+                string id = cube.Id;
+                if (string.IsNullOrEmpty(id) || usedIds.Contains(id)) id = cube.Id + "_" + i;
+                usedIds.Add(id);
+
+                StatBlock stats = new StatBlock(cube.MaxHp, cube.Attack, cube.Defense, cube.Speed);
+                combatants.Add(new Combatant(id, cube.DisplayName, cube.Team, stats));
+            }
+
+            return combatants;
+        }
+
+        private static bool HasTeam(List<Combatant> combatants, Team team)
+        {
+            for (int i = 0; i < combatants.Count; i++)
+                if (combatants[i].Team == team) return true;
+            return false;
+        }
+
+        private static int CompareById(PlayerBehavior a, PlayerBehavior b)
+        {
+            return string.CompareOrdinal(a.Id, b.Id);
+        }
+
+        private List<Combatant> BuildFromLists()
+        {
+            List<Combatant> combatants = new List<Combatant>();
+
+            for (int i = 0; i < Party.Count; i++)
+                combatants.Add(Build(Party[i], "p" + i, Team.Player));
+
+            for (int i = 0; i < Enemies.Count; i++)
+                combatants.Add(Build(Enemies[i], "e" + i, Team.Enemy));
+
+            return combatants;
+        }
+
+        private static Combatant Build(CombatantSetup setup, string id, Team team)
+        {
+            StatBlock stats = new StatBlock(setup.MaxHp, setup.Attack, setup.Defense, setup.Speed);
+            return new Combatant(id, setup.Name, team, stats);
+        }
+
+        /// <summary>Richiesta di input: il menu mostra le caselle e chiama SubmitPlayerAction.</summary>
+        private Task<IBattleAction> RequestPlayerActionAsync(Combatant actor, BattleContext context)
+        {
+            _pendingPlayerAction = new TaskCompletionSource<IBattleAction>();
+            return _pendingPlayerAction.Task;
+        }
+
+        /// <summary>Consegna l'azione scelta dal menu. Falso se il motore non sta aspettando input.</summary>
+        public bool SubmitPlayerAction(IBattleAction action)
+        {
+            if (action == null) return false;
+            if (_pendingPlayerAction == null || _pendingPlayerAction.Task.IsCompleted) return false;
+
+            TaskCompletionSource<IBattleAction> pending = _pendingPlayerAction;
+            _pendingPlayerAction = null;
+            pending.SetResult(action);
+            return true;
+        }
+
+        public List<Combatant> SelectableTargets(Combatant actor)
+        {
+            return Battle != null ? Battle.Context.AliveEnemiesOf(actor) : new List<Combatant>();
+        }
+
+        /// <summary>Attesa/animazione dopo ogni azione. Con UniTask usa UniTask.Delay per restare sul main thread.</summary>
+        private async Task PresentResultAsync(ActionResult result)
+        {
+            await Task.Yield();
+        }
+
+        /// <summary>Lascia leggere il messaggio di vittoria, poi carica la scena della worldmap.</summary>
+        private IEnumerator ReturnToWorldMapRoutine()
+        {
+            yield return new WaitForSecondsRealtime(Mathf.Max(0f, returnToWorldMapDelay));
+
+            if (string.IsNullOrEmpty(worldMapSceneName))
+            {
+                Debug.LogWarning("[Battle] Vittoria, ma 'World Map Scene Name' e' vuoto: nessun cambio scena.");
+                yield break;
+            }
+
+            Debug.Log("[Battle] Ritorno alla worldmap: " + worldMapSceneName);
+            SceneManager.LoadScene(worldMapSceneName);
+        }
+
+        private void OnMessage(string message)
+        {
+            Debug.Log("[Battle] " + message);
+            if (LogAdded != null) LogAdded(message);
+        }
+    }
+}
