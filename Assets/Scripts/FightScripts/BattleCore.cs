@@ -111,6 +111,9 @@ namespace Rpg.Combat
         public bool IsAlive { get { return Hp > 0; } }
         public IReadOnlyList<StatusEffect> Effects { get { return _effects; } }
 
+        /// <summary>Scatta una sola volta, quando la vita arriva a zero.</summary>
+        public event Action<Combatant> Defeated;
+
         public Combatant(string id, string name, Team team, StatBlock stats)
         {
             if (stats == null) throw new ArgumentNullException("stats");
@@ -163,8 +166,12 @@ namespace Rpg.Combat
         public void ApplyDamage(int amount)
         {
             if (amount <= 0 || !IsAlive) return;
+
             Hp = Math.Max(0, Hp - amount);
-            if (Hp == 0) _effects.Clear();
+            if (Hp > 0) return;
+
+            _effects.Clear();
+            if (Defeated != null) Defeated(this);
         }
 
         public void Heal(int amount)
@@ -179,7 +186,7 @@ namespace Rpg.Combat
             _effects.Add(effect);
         }
 
-        /// <summary>Da chiamare a fine turno dell'attore: consuma un turno di durata degli effetti.</summary>
+        /// <summary>Da chiamare all'inizio del turno dell'attore: consuma un turno di durata degli effetti.</summary>
         public void TickEffects()
         {
             for (int i = _effects.Count - 1; i >= 0; i--)
@@ -233,23 +240,28 @@ namespace Rpg.Combat
 
         public List<Combatant> AliveEnemiesOf(Combatant actor)
         {
-            List<Combatant> result = new List<Combatant>();
-            for (int i = 0; i < _combatants.Count; i++)
-            {
-                Combatant c = _combatants[i];
-                if (c.IsAlive && c.Team != actor.Team) result.Add(c);
-            }
-            return result;
+            return AliveWhere(actor, false);
         }
 
         public List<Combatant> AliveAlliesOf(Combatant actor)
         {
+            return AliveWhere(actor, true);
+        }
+
+        /// <summary>Combattenti vivi della stessa squadra dell'attore (sameTeam) o della squadra opposta.</summary>
+        private List<Combatant> AliveWhere(Combatant actor, bool sameTeam)
+        {
             List<Combatant> result = new List<Combatant>();
+            if (actor == null) return result;
+
             for (int i = 0; i < _combatants.Count; i++)
             {
                 Combatant c = _combatants[i];
-                if (c.IsAlive && c.Team == actor.Team) result.Add(c);
+                if (!c.IsAlive) continue;
+                if ((c.Team == actor.Team) != sameTeam) continue;
+                result.Add(c);
             }
+
             return result;
         }
 
@@ -262,7 +274,115 @@ namespace Rpg.Combat
     }
 
     // =====================================================================
-    // 4. AZIONI (Command)
+    // 4. OGGETTI
+    // =====================================================================
+
+    public enum ItemKind
+    {
+        Cura,
+        Danno
+    }
+
+    public enum ItemScope
+    {
+        BersaglioSingolo,
+        TuttiINemici
+    }
+
+    /// <summary>Un oggetto: cosa fa, quanto e a chi si applica.</summary>
+    public sealed class ItemDefinition
+    {
+        public string Name { get; private set; }
+        public ItemKind Kind { get; private set; }
+        public ItemScope Scope { get; private set; }
+        public int Amount { get; private set; }
+
+        public ItemDefinition(string name, ItemKind kind, int amount, ItemScope scope = ItemScope.BersaglioSingolo)
+        {
+            Name = name ?? string.Empty;
+            Kind = kind;
+            Scope = scope;
+            Amount = amount < 0 ? 0 : amount;
+        }
+
+        public bool IsHealing { get { return Kind == ItemKind.Cura; } }
+        public bool HitsAllEnemies { get { return Scope == ItemScope.TuttiINemici; } }
+    }
+
+    /// <summary>Un oggetto con la quantita' rimasta.</summary>
+    public sealed class ItemStack
+    {
+        public ItemDefinition Item { get; private set; }
+        public int Count { get; private set; }
+
+        public ItemStack(ItemDefinition item)
+        {
+            Item = item;
+        }
+
+        public void Add(int count)
+        {
+            if (count > 0) Count += count;
+        }
+
+        public bool Take(int count)
+        {
+            if (count < 1 || Count < count) return false;
+            Count -= count;
+            return true;
+        }
+    }
+
+    /// <summary>Inventario: quanti esemplari restano di ogni oggetto.</summary>
+    public sealed class Inventory
+    {
+        private readonly List<ItemStack> _items = new List<ItemStack>();
+
+        public IReadOnlyList<ItemStack> Items { get { return _items; } }
+
+        public void Add(ItemDefinition item, int count = 1)
+        {
+            if (item == null || count < 1) return;
+
+            ItemStack stack = Find(item);
+            if (stack == null)
+            {
+                stack = new ItemStack(item);
+                _items.Add(stack);
+            }
+
+            stack.Add(count);
+        }
+
+        public int Count(ItemDefinition item)
+        {
+            ItemStack stack = Find(item);
+            return stack != null ? stack.Count : 0;
+        }
+
+        /// <summary>Scala una dose. False se l'oggetto non c'e' o e' finito.</summary>
+        public bool Consume(ItemDefinition item, int count = 1)
+        {
+            ItemStack stack = Find(item);
+            if (stack == null || !stack.Take(count)) return false;
+
+            if (stack.Count == 0) _items.Remove(stack);
+            return true;
+        }
+
+        private ItemStack Find(ItemDefinition item)
+        {
+            if (item == null) return null;
+
+            for (int i = 0; i < _items.Count; i++)
+                if (_items[i].Item == item) return _items[i];
+
+            return null;
+        }
+    }
+
+    // =====================================================================
+    // 5. AZIONI (Command)
     // =====================================================================
 
     /// <summary>
@@ -365,7 +485,87 @@ namespace Rpg.Combat
         }
     }
 
-    /// <summary>Passa il turno: utile per difesa, attese, AI senza opzioni.</summary>
+    /// <summary>Difesa: raddoppia la difesa dell'attore fino al suo turno successivo.</summary>
+    public sealed class DefendAction : IBattleAction
+    {
+        public string Name { get { return "Difesa"; } }
+
+        public bool CanExecute(Combatant actor, BattleContext context)
+        {
+            return actor != null && actor.IsAlive;
+        }
+
+        public ActionResult Execute(Combatant actor, BattleContext context)
+        {
+            if (!CanExecute(actor, context)) return ActionResult.Fail("Azione non valida.");
+
+            actor.AddEffect(new StatusEffect("Difesa", 1).Add(StatType.Defense, 0, 1f));
+            return ActionResult.Ok(actor.Name + " si difende.");
+        }
+    }
+
+    /// <summary>Usa un oggetto dell'inventario su uno o piu' bersagli.</summary>
+    public sealed class UseItemAction : IBattleAction
+    {
+        private readonly ItemDefinition _item;
+        private readonly Inventory _inventory;
+        private readonly List<Combatant> _targets = new List<Combatant>();
+
+        public string Name { get { return _item != null ? _item.Name : "Oggetto"; } }
+
+        public UseItemAction(ItemDefinition item, Inventory inventory, IEnumerable<Combatant> targets)
+        {
+            _item = item;
+            _inventory = inventory;
+            if (targets != null) _targets.AddRange(targets);
+        }
+
+        public bool CanExecute(Combatant actor, BattleContext context)
+        {
+            if (actor == null || !actor.IsAlive || _item == null) return false;
+            if (_inventory == null || _inventory.Count(_item) == 0) return false;
+            if (_targets.Count == 0) return false;
+
+            for (int i = 0; i < _targets.Count; i++)
+            {
+                Combatant target = _targets[i];
+                if (target == null || !target.IsAlive) return false;
+                if (_item.IsHealing ? target.Team != actor.Team : target.Team == actor.Team) return false;
+            }
+
+            return true;
+        }
+
+        public ActionResult Execute(Combatant actor, BattleContext context)
+        {
+            if (!CanExecute(actor, context)) return ActionResult.Fail("Oggetto non utilizzabile.");
+
+            _inventory.Consume(_item);
+
+            List<string> messages = new List<string>();
+            for (int i = 0; i < _targets.Count; i++)
+                messages.Add(Apply(actor, _targets[i]));
+
+            return ActionResult.Ok(messages.ToArray());
+        }
+
+        private string Apply(Combatant actor, Combatant target)
+        {
+            if (_item.IsHealing)
+            {
+                int healed = Math.Max(0, Math.Min(_item.Amount, target.MaxHp - target.Hp));
+                target.Heal(_item.Amount);
+                return string.Format("{0} usa {1} su {2}: +{3} HP.", actor.Name, _item.Name, target.Name, healed);
+            }
+
+            target.ApplyDamage(_item.Amount);
+            string message = string.Format("{0} usa {1} su {2}: {3} danni.", actor.Name, _item.Name, target.Name, _item.Amount);
+            if (!target.IsAlive) message += " " + target.Name + " e' stato sconfitto.";
+            return message;
+        }
+    }
+
+    /// <summary>Passa il turno senza conseguenze: usato dall'AI quando non ha bersagli.</summary>
     public sealed class WaitAction : IBattleAction
     {
         public string Name { get { return "Attendi"; } }
@@ -382,7 +582,7 @@ namespace Rpg.Combat
     }
 
     // =====================================================================
-    // 5. ORDINE DEI TURNI
+    // 6. ORDINE DEI TURNI
     // =====================================================================
 
     /// <summary>
@@ -449,13 +649,8 @@ namespace Rpg.Combat
 
             while (true)
             {
-                // Scorri la coda del round corrente saltando i morti.
-                while (_index + 1 < _queue.Count)
-                {
-                    _index++;
-                    Combatant candidate = _queue[_index];
-                    if (candidate.IsAlive) return candidate;
-                }
+                Combatant next = NextAliveInQueue();
+                if (next != null) return next;
 
                 // Coda esaurita: se una squadra e' stata spazzata via, la battaglia e' finita.
                 if (!AnyAlive(_all, Team.Player) || !AnyAlive(_all, Team.Enemy)) return null;
@@ -464,6 +659,19 @@ namespace Rpg.Combat
                 BuildQueue();
                 _index = -1;
             }
+        }
+
+        /// <summary>Prossimo vivo nella coda del round corrente, o null se la coda e' finita.</summary>
+        private Combatant NextAliveInQueue()
+        {
+            while (_index + 1 < _queue.Count)
+            {
+                _index++;
+                Combatant candidate = _queue[_index];
+                if (candidate.IsAlive) return candidate;
+            }
+
+            return null;
         }
 
         public override void OnTurnEnded(Combatant actor)
@@ -549,7 +757,7 @@ namespace Rpg.Combat
                 if (!c.IsAlive) continue;
 
                 float time = _timeToAct[c];
-                if (next == null || time < best - Epsilon || (Math.Abs(time - best) <= Epsilon && Prefer(c, next)))
+                if (IsEarlier(time, c, best, next))
                 {
                     next = c;
                     best = time;
@@ -592,6 +800,14 @@ namespace Rpg.Combat
             return ChargeThreshold / speed;
         }
 
+        /// <summary>Chi deve agire prima: tempo minore, a parita' il piu' veloce.</summary>
+        private static bool IsEarlier(float time, Combatant candidate, float bestTime, Combatant best)
+        {
+            if (best == null) return true;
+            if (time < bestTime - Epsilon) return true;
+            return Math.Abs(time - bestTime) <= Epsilon && Prefer(candidate, best);
+        }
+
         /// <summary>Parita' di tempo: agisce prima chi e' piu' veloce, poi l'Id minore (determinismo).</summary>
         private static bool Prefer(Combatant a, Combatant b)
         {
@@ -603,7 +819,7 @@ namespace Rpg.Combat
     }
 
     // =====================================================================
-    // 6. MOTORE
+    // 7. MOTORE
     // =====================================================================
 
     public enum BattlePhase
@@ -666,7 +882,6 @@ namespace Rpg.Combat
 
             if (ActionResolved != null) ActionResolved(CurrentActor, action, result);
 
-            CurrentActor.TickEffects();
             Scheduler.OnTurnEnded(CurrentActor);
             ActionsTaken++;
 
@@ -687,6 +902,7 @@ namespace Rpg.Combat
             }
 
             CurrentActor = actor;
+            actor.TickEffects();
             if (TurnStarted != null) TurnStarted(actor);
         }
 
@@ -711,7 +927,7 @@ namespace Rpg.Combat
     }
 
     // =====================================================================
-    // 7. CHI DECIDE LA MOSSA (player o AI) E LOOP DI GIOCO
+    // 8. CHI DECIDE LA MOSSA (player o AI) E LOOP DI GIOCO
     // =====================================================================
 
     /// <summary>

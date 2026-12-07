@@ -1,5 +1,5 @@
+using System.Collections;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,104 +10,401 @@ using UnityEngine.InputSystem;
 namespace Rpg.Combat
 {
     /// <summary>
-    /// Menu del turno del giocatore: WASD (o frecce) muovono il cursore, Invio conferma.
-    /// Non contiene regole: chiede alla UIGrid l'azione scelta e la passa al BattleRunner.
-    /// I testi sono opzionali: il menu funziona anche senza UI, leggendo la Console.
+    /// Menu di battaglia sullo stesso pannello: mossa -> (oggetto) -> bersaglio.
+    /// Resta nascosto finche' il riquadro dei messaggi non ha finito di svanire.
     /// </summary>
     public class BattleMenuController : MonoBehaviour
     {
-        [Header("Battaglia")]
-        [Tooltip("Il BattleRunner che sta eseguendo la battaglia.")]
-        [SerializeField] private BattleRunner runner;
+        private enum MenuStage
+        {
+            Closed,
+            Actions,
+            Items,
+            Targets
+        }
 
-        [Header("UI (opzionale)")]
-        [Tooltip("Pannello da mostrare/nascondere. NON assegnare il GameObject di questo script: verrebbe disattivato.")]
+        private const int AttackRow = 0;
+        private const int ItemRow = 1;
+        private const int DefendRow = 2;
+        private const int ActionRowCount = 3;
+
+        [Header("Battaglia")]
+        [SerializeField] private BattleRunner runner;
+        [SerializeField] private BattleMessageManager messageView;
+
+        [Header("Pannello")]
         [SerializeField] private GameObject menuRoot;
-        [SerializeField] private Text titleText;
-        [Tooltip("Un Text per ogni riga: Attacca, Cura, Attendi. Le righe in piu' restano vuote.")]
-        [SerializeField] private Text[] rowTexts;
+        [SerializeField] private GameObject contentRoot;
+        [SerializeField] private Text turnText;
         [SerializeField] private Text hintText;
 
-        [Header("Contenuto del menu")]
-        [Tooltip("Quanto cura ogni bersaglio. 0 = la riga Cura non compare.")]
-        [SerializeField] private int healAmount = 20;
+        [Header("Voci del menu")]
+        [SerializeField] private Text[] rowTexts;
+        [SerializeField] private Image[] rowFrames;
+        [SerializeField] private Color selectedBorderColor = Color.white;
+        [SerializeField] private Color normalBorderColor = new Color(0.28f, 0.31f, 0.38f, 1f);
+        [SerializeField] private Color selectedRowTextColor = new Color(1f, 0.91f, 0.65f, 1f);
+        [SerializeField] private Color normalRowTextColor = Color.white;
+        [SerializeField] private Color selectedFillColor = new Color(0.18f, 0.31f, 0.72f, 1f);
 
-        private UIGrid _grid;
+        [Header("Statistiche")]
+        [SerializeField] private Text actorNameText;
+        [SerializeField] private Text statsText;
+
+        [Header("Mosse")]
+        [SerializeField] private string attackLabel = "Attacca";
+        [SerializeField] private string itemLabel = "Oggetti";
+        [SerializeField] private string defendLabel = "Difesa";
+
+        private readonly List<Combatant> _targets = new List<Combatant>();
+        private Image[] _frames;
+        private Image[] _fills;
+        private Color[] _fillColors;
+
+        private MenuStage _stage = MenuStage.Closed;
+        private Combatant _actor;
+        private int _index;
+        private int _actionRow;
+        private ItemDefinition _selectedItem;
+        private bool _selectAllTargets;
+        private Coroutine _openRoutine;
         private IBattleAction _pendingAction;
         private Combatant _pendingActor;
+
+        private int RowCapacity
+        {
+            get { return rowTexts != null ? rowTexts.Length : 0; }
+        }
+
+        private int RowCount
+        {
+            get
+            {
+                if (_stage == MenuStage.Actions) return ActionRowCount;
+
+                if (_stage == MenuStage.Items)
+                {
+                    int count = ItemCount;
+                    return count < RowCapacity ? count : RowCapacity;
+                }
+
+                if (_stage == MenuStage.Targets) return _targets.Count;
+                return 0;
+            }
+        }
+
+        private int ItemCount
+        {
+            get
+            {
+                Inventory inventory = GetInventory();
+                return inventory != null ? inventory.Items.Count : 0;
+            }
+        }
 
         private void Awake()
         {
             if (runner == null) Debug.LogWarning("[Menu] Assegna il BattleRunner nell'Inspector.");
+            if (messageView == null) Debug.LogWarning("[Menu] 'Message View' vuoto: i messaggi della battaglia non verranno mostrati.");
+
+            CacheRows();
             SetMenuVisible(false);
+            SetContentVisible(false);
         }
 
         private void OnEnable()
         {
             if (runner == null) return;
+
             runner.TurnChanged += OnTurnChanged;
             runner.BattleFinished += OnBattleFinished;
+            runner.LogAdded += OnMessageArrived;
+
+            if (messageView != null) messageView.DisplayFinished += OnMessagesFinished;
         }
 
         private void OnDisable()
         {
+            StopOpening();
+            RestoreFills();
+
+            if (messageView != null) messageView.DisplayFinished -= OnMessagesFinished;
             if (runner == null) return;
+
             runner.TurnChanged -= OnTurnChanged;
             runner.BattleFinished -= OnBattleFinished;
+            runner.LogAdded -= OnMessageArrived;
+        }
+
+        private void Update()
+        {
+            TrySubmitPending();
+            if (_stage == MenuStage.Closed) return;
+
+            MenuInput input = ReadInput();
+
+            if (input.HasDirection) Move(input.Direction);
+
+            if (input.Back)
+            {
+                Back();
+                return;
+            }
+
+            if (input.Confirm) Confirm();
         }
 
         private void OnTurnChanged(Combatant actor)
         {
-            if (actor != null && actor.Team == Team.Player) Open(actor);
-            else Close();
+            if (actor != null && actor.Team == Team.Player)
+            {
+                BeginOpen(actor);
+                return;
+            }
+
+            Close();
+            if (messageView == null) SetMenuVisible(false);
         }
 
         private void OnBattleFinished(Team? winner)
         {
             _pendingAction = null;
             Close();
+            if (messageView == null) SetMenuVisible(false);
         }
 
-        private void Update()
+        private void OnMessageArrived(string message)
         {
-            TrySubmitPending();
-            if (_grid == null) return;
+            SetContentVisible(false);
+            SetMenuVisible(true);
+        }
 
-            MenuDirection direction;
-            if (TryReadDirection(out direction))
+        private void OnMessagesFinished()
+        {
+            if (_stage != MenuStage.Closed)
             {
-                if (_grid.Move(direction)) Refresh();
+                SetContentVisible(true);
+                return;
             }
 
-            if (!ReadConfirm()) return;
+            SetContentVisible(false);
+            if (!IsPlayerTurn()) SetMenuVisible(false);
+        }
 
-            IBattleAction action;
-            if (_grid.TryConfirm(out action)) Submit(action);
-            else Debug.Log("[Menu] Voce non disponibile: il turno non viene consumato.");
+        private void Move(MenuDirection direction)
+        {
+            if (_selectAllTargets) return;
+
+            int count = RowCount;
+            if (count <= 0) return;
+
+            if (direction == MenuDirection.Up) _index = (_index - 1 + count) % count;
+            else if (direction == MenuDirection.Down) _index = (_index + 1) % count;
+            else return;
+
+            Refresh();
+        }
+
+        private void Confirm()
+        {
+            if (_stage == MenuStage.Actions)
+            {
+                ConfirmAction();
+                return;
+            }
+
+            if (_stage == MenuStage.Items)
+            {
+                ConfirmItem();
+                return;
+            }
+
+            if (_stage == MenuStage.Targets) ConfirmTarget();
+        }
+
+        private void ConfirmAction()
+        {
+            if (_index == DefendRow)
+            {
+                Submit(new DefendAction());
+                return;
+            }
+
+            _actionRow = _index;
+
+            if (_actionRow == ItemRow)
+            {
+                OpenItems();
+                return;
+            }
+
+            OpenTargets();
+        }
+
+        private void ConfirmItem()
+        {
+            ItemDefinition item = ItemAt(_index);
+            if (item == null) return;
+
+            _selectedItem = item;
+            OpenTargets();
+        }
+
+        private void ConfirmTarget()
+        {
+            if (_selectedItem != null)
+            {
+                Submit(new UseItemAction(_selectedItem, GetInventory(), TargetsToUse()));
+                return;
+            }
+
+            if (_index < 0 || _index >= _targets.Count) return;
+
+            Submit(new AttackAction(_targets[_index]));
+        }
+
+        private IEnumerable<Combatant> TargetsToUse()
+        {
+            if (_selectAllTargets) return _targets;
+            if (_index >= 0 && _index < _targets.Count) return new List<Combatant> { _targets[_index] };
+            return _targets;
+        }
+
+        private void Back()
+        {
+            if (_stage == MenuStage.Targets)
+            {
+                if (_actionRow == ItemRow) OpenItems();
+                else BackToActions();
+                return;
+            }
+
+            if (_stage == MenuStage.Items) BackToActions();
+        }
+
+        private void BackToActions()
+        {
+            _stage = MenuStage.Actions;
+            _index = _actionRow;
+            _selectedItem = null;
+            _selectAllTargets = false;
+            _targets.Clear();
+            Refresh();
+        }
+
+        private void OpenItems()
+        {
+            _actionRow = ItemRow;
+            _selectedItem = null;
+            _selectAllTargets = false;
+            _targets.Clear();
+
+            if (ItemCount == 0)
+            {
+                Debug.LogWarning("[Menu] Inventario vuoto: aggiungi oggetti al BattleRunner.");
+                return;
+            }
+
+            _stage = MenuStage.Items;
+            _index = 0;
+            Refresh();
+        }
+
+        private void OpenTargets()
+        {
+            BattleContext context = Context();
+            if (context == null || _actor == null) return;
+
+            bool item = _actionRow == ItemRow;
+            if (item && _selectedItem == null) return;
+
+            _targets.Clear();
+            _selectAllTargets = false;
+
+            bool hitsAll = item && _selectedItem.HitsAllEnemies;
+            bool allies = item && _selectedItem.IsHealing;
+
+            List<Combatant> candidates = allies
+                ? context.AliveAlliesOf(_actor)
+                : context.AliveEnemiesOf(_actor);
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (!hitsAll && _targets.Count >= RowCapacity) break;
+                _targets.Add(candidates[i]);
+            }
+
+            if (_targets.Count == 0)
+            {
+                Debug.LogWarning("[Menu] Nessun bersaglio disponibile per questa scelta.");
+                return;
+            }
+
+            _stage = MenuStage.Targets;
+            _index = 0;
+            _selectAllTargets = hitsAll;
+            Refresh();
+        }
+
+        private void BeginOpen(Combatant actor)
+        {
+            StopOpening();
+            _openRoutine = StartCoroutine(OpenWhenMessagesEnd(actor));
+        }
+
+        private IEnumerator OpenWhenMessagesEnd(Combatant actor)
+        {
+            while (messageView != null && messageView.IsShowing)
+            {
+                if (!IsCurrentActor(actor))
+                {
+                    _openRoutine = null;
+                    yield break;
+                }
+
+                yield return null;
+            }
+
+            _openRoutine = null;
+
+            if (_stage != MenuStage.Closed || !IsCurrentActor(actor)) yield break;
+
+            Open(actor);
         }
 
         private void Open(Combatant actor)
         {
-            BattleContext context = runner != null && runner.Battle != null ? runner.Battle.Context : null;
-            if (context == null) return;
+            if (Context() == null) return;
 
-            _grid = UIGrid.BuildTurnMenu(actor, context, healAmount);
+            _actor = actor;
+            _actionRow = AttackRow;
+            _index = 0;
+            _selectedItem = null;
+            _selectAllTargets = false;
+            _targets.Clear();
+            _stage = MenuStage.Actions;
+
             SetMenuVisible(true);
+            SetContentVisible(true);
             Refresh();
         }
 
         private void Close()
         {
-            _grid = null;
-            SetMenuVisible(false);
+            StopOpening();
+            _stage = MenuStage.Closed;
+            _selectedItem = null;
+            _selectAllTargets = false;
+            _targets.Clear();
+            RestoreFills();
+            SetContentVisible(false);
         }
 
-        /// <summary>Chiude il menu e consegna l'azione; se il motore non e' ancora in ascolto, riprova.</summary>
         private void Submit(IBattleAction action)
         {
-            if (runner == null) return;
+            if (runner == null || action == null) return;
 
-            Combatant actor = _grid.Actor;
+            Combatant actor = _actor;
             Close();
 
             if (runner.SubmitPlayerAction(action)) return;
@@ -121,7 +418,6 @@ namespace Rpg.Combat
         {
             if (_pendingAction == null || runner == null || runner.Battle == null) return;
 
-            // Il turno e' cambiato: la scelta vecchia non vale piu'.
             if (runner.Battle.CurrentActor != _pendingActor)
             {
                 _pendingAction = null;
@@ -132,133 +428,273 @@ namespace Rpg.Combat
             _pendingAction = null;
         }
 
+        private void StopOpening()
+        {
+            if (_openRoutine == null) return;
+
+            StopCoroutine(_openRoutine);
+            _openRoutine = null;
+        }
+
+        private BattleContext Context()
+        {
+            if (runner == null || runner.Battle == null) return null;
+            return runner.Battle.Context;
+        }
+
+        private Inventory GetInventory()
+        {
+            return runner != null ? runner.Inventory : null;
+        }
+
+        private ItemDefinition ItemAt(int row)
+        {
+            Inventory inventory = GetInventory();
+            if (inventory == null || row < 0 || row >= inventory.Items.Count || row >= RowCapacity) return null;
+            return inventory.Items[row].Item;
+        }
+
+        private bool IsPlayerTurn()
+        {
+            if (runner == null || runner.Battle == null) return false;
+            if (runner.Battle.Phase == BattlePhase.Finished) return false;
+
+            Combatant actor = runner.Battle.CurrentActor;
+            return actor != null && actor.Team == Team.Player;
+        }
+
+        private bool IsCurrentActor(Combatant actor)
+        {
+            if (actor == null || runner == null || runner.Battle == null) return false;
+            if (runner.Battle.Phase == BattlePhase.Finished) return false;
+
+            return runner.Battle.CurrentActor == actor;
+        }
+
         private void SetMenuVisible(bool visible)
         {
             if (menuRoot != null && menuRoot != gameObject) menuRoot.SetActive(visible);
         }
 
-        private void Refresh()
+        private void SetContentVisible(bool visible)
         {
-            if (_grid == null) return;
+            if (contentRoot != null)
+            {
+                contentRoot.SetActive(visible);
+                return;
+            }
 
-            if (titleText != null) titleText.text = "Turno di " + _grid.Actor.Name;
-            if (hintText != null) hintText.text = "W/S voce   A/D bersaglio   Invio conferma";
+            SetActive(turnText, visible);
+            SetActive(hintText, visible);
+            SetActive(actorNameText, visible);
+            SetActive(statsText, visible);
 
             if (rowTexts == null) return;
+            for (int i = 0; i < rowTexts.Length; i++) SetActive(rowTexts[i], visible);
+        }
 
-            int labelWidth = 0;
-            for (int row = 0; row < _grid.RowCount; row++)
-                if (_grid.RowLabel(row).Length > labelWidth) labelWidth = _grid.RowLabel(row).Length;
+        private static void SetActive(Text text, bool visible)
+        {
+            if (text != null) text.gameObject.SetActive(visible);
+        }
 
-            for (int row = 0; row < rowTexts.Length; row++)
+        private void CacheRows()
+        {
+            int count = RowCapacity;
+            _frames = new Image[count];
+            _fills = new Image[count];
+            _fillColors = new Color[count];
+
+            for (int i = 0; i < count; i++)
             {
-                Text line = rowTexts[row];
-                if (line == null) continue;
-                line.text = row < _grid.RowCount ? BuildRowText(row, labelWidth) : string.Empty;
+                Text label = rowTexts[i];
+                Transform row = label != null ? label.transform.parent : null;
+
+                Image fill = row != null ? row.GetComponent<Image>() : null;
+                Image frame = AssignedFrame(i);
+
+                if (frame == null || frame == fill)
+                {
+                    Image parent = fill != null && fill.transform.parent != null
+                        ? fill.transform.parent.GetComponent<Image>()
+                        : null;
+                    frame = parent != null ? parent : fill;
+                }
+
+                _frames[i] = frame;
+                _fills[i] = fill != null && fill != frame ? fill : null;
+                _fillColors[i] = _fills[i] != null ? _fills[i].color : Color.clear;
             }
         }
 
-        private string BuildRowText(int row, int labelWidth)
+        private Image AssignedFrame(int index)
         {
-            StringBuilder builder = new StringBuilder();
-            builder.Append(row == _grid.RowIndex ? "> " : "  ");
-            builder.Append(_grid.RowLabel(row).PadRight(labelWidth));
-            builder.Append("   ");
+            if (rowFrames == null || index >= rowFrames.Length) return null;
+            return rowFrames[index];
+        }
 
-            IReadOnlyList<MenuCell> cells = _grid.RowCells(row);
-            for (int column = 0; column < cells.Count; column++)
+        private void RestoreFills()
+        {
+            if (_fills == null || _fillColors == null) return;
+
+            for (int i = 0; i < _fills.Length; i++)
+                if (_fills[i] != null) _fills[i].color = _fillColors[i];
+        }
+
+        private void Refresh()
+        {
+            if (turnText != null) turnText.text = TurnTitle();
+            if (hintText != null) hintText.text = HintLine();
+
+            RefreshStats();
+            RefreshRows();
+        }
+
+        private string TurnTitle()
+        {
+            if (_stage == MenuStage.Items) return "Quale oggetto vuoi selezionare?";
+            if (_stage == MenuStage.Targets)
+                return _actionRow == AttackRow ? "Scegli il bersaglio" : "Su chi vuoi usarlo";
+
+            return _actor != null ? "Turno di " + _actor.Name : string.Empty;
+        }
+
+        private string HintLine()
+        {
+            if (_stage == MenuStage.Items) return "W/S oggetto   Invio conferma   Esc indietro";
+
+            if (_stage == MenuStage.Targets)
             {
-                MenuCell cell = cells[column];
-                if (cell == null || cell.IsEmpty) continue;
-
-                bool selected = row == _grid.RowIndex && column == _grid.ColumnIndex;
-
-                if (selected)
-                {
-                    builder.Append(_grid.IsEnabled(row, column) ? "<color=#FFD45E><b>[" : "<color=#FF6B6B><b>[");
-                    builder.Append(cell.Label).Append("]</b></color>");
-                }
-                else if (_grid.IsEnabled(row, column))
-                {
-                    builder.Append(cell.Label);
-                }
-                else
-                {
-                    builder.Append("<color=#8A8A8A>").Append(cell.Label).Append("</color>");
-                }
-
-                builder.Append("   ");
+                return _selectAllTargets
+                    ? "Tutti i nemici   Invio conferma   Esc indietro"
+                    : "W/S bersaglio   Invio conferma   Esc indietro";
             }
 
-            return builder.ToString();
+            return "W/S scegli   Invio conferma";
         }
 
-        private static bool ReadConfirm()
+        private string ActionLabel(int row)
         {
-#if ENABLE_INPUT_SYSTEM
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard != null &&
-                (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame))
-                return true;
-#endif
-#if ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)) return true;
-#endif
-            return false;
+            if (row == AttackRow) return attackLabel;
+            if (row == ItemRow) return itemLabel;
+            return defendLabel;
         }
 
-        private static bool TryReadDirection(out MenuDirection direction)
+        private string RowLabel(int row)
         {
+            if (_stage == MenuStage.Actions) return ActionLabel(row);
+
+            if (_stage == MenuStage.Items)
+            {
+                ItemDefinition item = ItemAt(row);
+                return item != null ? item.Name : string.Empty;
+            }
+
+            return _targets[row].Name;
+        }
+
+        private void RefreshStats()
+        {
+            if (_actor == null) return;
+
+            if (actorNameText != null) actorNameText.text = _actor.Name;
+            if (statsText == null) return;
+
+            statsText.text = StatLine("HP", _actor.Hp + "/" + _actor.MaxHp)
+                + StatLine("ATK", _actor.Attack.ToString())
+                + StatLine("DEF", _actor.Defense.ToString())
+                + StatLine("SPD", _actor.Speed.ToString());
+        }
+
+        private static string StatLine(string label, string value)
+        {
+            return "\n" + label.PadRight(6) + value;
+        }
+
+        private void RefreshRows()
+        {
+            if (rowTexts == null) return;
+
+            int rows = RowCount;
+
+            for (int i = 0; i < rowTexts.Length; i++)
+            {
+                bool used = i < rows;
+                bool selected = used && (_selectAllTargets || i == _index);
+
+                if (rowTexts[i] != null)
+                {
+                    rowTexts[i].text = used ? RowLabel(i) : string.Empty;
+                    rowTexts[i].color = selected ? selectedRowTextColor : normalRowTextColor;
+                }
+
+                if (_fills != null && i < _fills.Length && _fills[i] != null)
+                    _fills[i].color = selected ? selectedFillColor : _fillColors[i];
+
+                if (_frames == null || i >= _frames.Length || _frames[i] == null) continue;
+
+                _frames[i].gameObject.SetActive(used);
+                if (used) _frames[i].color = selected ? selectedBorderColor : normalBorderColor;
+            }
+        }
+
+        private struct MenuInput
+        {
+            public MenuDirection Direction;
+            public bool HasDirection;
+            public bool Confirm;
+            public bool Back;
+
+            public void SetDirection(MenuDirection direction)
+            {
+                Direction = direction;
+                HasDirection = true;
+            }
+        }
+
+        private static MenuInput ReadInput()
+        {
+            MenuInput input = new MenuInput();
+
 #if ENABLE_INPUT_SYSTEM
             Keyboard keyboard = Keyboard.current;
             if (keyboard != null)
             {
                 if (keyboard.wKey.wasPressedThisFrame || keyboard.upArrowKey.wasPressedThisFrame)
-                {
-                    direction = MenuDirection.Up;
-                    return true;
-                }
-                if (keyboard.sKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame)
-                {
-                    direction = MenuDirection.Down;
-                    return true;
-                }
-                if (keyboard.aKey.wasPressedThisFrame || keyboard.leftArrowKey.wasPressedThisFrame)
-                {
-                    direction = MenuDirection.Left;
-                    return true;
-                }
-                if (keyboard.dKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame)
-                {
-                    direction = MenuDirection.Right;
-                    return true;
-                }
+                    input.SetDirection(MenuDirection.Up);
+                else if (keyboard.sKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame)
+                    input.SetDirection(MenuDirection.Down);
+                else if (keyboard.aKey.wasPressedThisFrame || keyboard.leftArrowKey.wasPressedThisFrame)
+                    input.SetDirection(MenuDirection.Left);
+                else if (keyboard.dKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame)
+                    input.SetDirection(MenuDirection.Right);
+
+                input.Confirm = keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame;
+                input.Back = keyboard.escapeKey.wasPressedThisFrame || keyboard.backspaceKey.wasPressedThisFrame;
             }
 #endif
+
 #if ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow))
+            if (!input.HasDirection)
             {
-                direction = MenuDirection.Up;
-                return true;
+                if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow))
+                    input.SetDirection(MenuDirection.Up);
+                else if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow))
+                    input.SetDirection(MenuDirection.Down);
+                else if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow))
+                    input.SetDirection(MenuDirection.Left);
+                else if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow))
+                    input.SetDirection(MenuDirection.Right);
             }
-            if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow))
-            {
-                direction = MenuDirection.Down;
-                return true;
-            }
-            if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow))
-            {
-                direction = MenuDirection.Left;
-                return true;
-            }
-            if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow))
-            {
-                direction = MenuDirection.Right;
-                return true;
-            }
+
+            if (!input.Confirm && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
+                input.Confirm = true;
+
+            if (!input.Back && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Backspace)))
+                input.Back = true;
 #endif
-            direction = MenuDirection.Up;
-            return false;
+
+            return input;
         }
     }
 }

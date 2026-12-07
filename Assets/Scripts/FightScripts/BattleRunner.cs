@@ -18,6 +18,17 @@ namespace Rpg.Combat
         public int Speed = 10;
     }
 
+    /// <summary>Un oggetto dell'inventario iniziale, impostabile dall'Inspector.</summary>
+    [Serializable]
+    public sealed class ItemSetup
+    {
+        public string Name = "Pozione";
+        public ItemKind Kind = ItemKind.Cura;
+        public ItemScope Scope = ItemScope.BersaglioSingolo;
+        public int Amount = 20;
+        public int Count = 1;
+    }
+
     /// <summary>
     /// Ponte tra Unity e il motore: costruisce la battaglia e gestisce l'input del player
     /// tramite TaskCompletionSource, che il menu completa alla pressione di Invio.
@@ -35,6 +46,10 @@ namespace Rpg.Combat
         [Header("Nemici (usata solo se buildFromSceneCubes e' spento)")]
         public List<CombatantSetup> Enemies = new List<CombatantSetup>();
 
+        [Header("Inventario iniziale")]
+        [Tooltip("Oggetti disponibili in battaglia, nell'ordine in cui compaiono nel menu.")]
+        public List<ItemSetup> Items = new List<ItemSetup>();
+
         [Header("Ordine dei turni")]
         [Tooltip("Attivo: iniziativa a carica (la velocita' decide anche la frequenza). Spento: fasi alternate.")]
         public bool useChargeTimeInitiative = false;
@@ -42,17 +57,22 @@ namespace Rpg.Combat
         [Tooltip("Punti azione necessari per agire (solo con iniziativa a carica).")]
         public float chargeThreshold = 100f;
 
+        [Header("Presentazione")]
+        [Tooltip("Il componente sul Text dei messaggi. Vuoto: i messaggi restano solo in Console e la battaglia non aspetta nessuno.")]
+        public BattleMessageManager messageView;
+
         [Header("Fine battaglia")]
         [Tooltip("Se vince la squadra del giocatore, torna alla worldmap dopo il messaggio di vittoria.")]
         public bool returnToWorldMapOnVictory = true;
 
-        [Tooltip("Nome esatto della scena della worldmap.")]
+        [Tooltip("Nome esatto della scena della worldmap, come scritto in File > Build Settings.")]
         public string worldMapSceneName = "WorldMap";
 
         [Tooltip("Secondi di attesa per leggere il messaggio di vittoria prima del cambio scena.")]
         public float returnToWorldMapDelay = 2.5f;
 
         public BattleSystem Battle { get; private set; }
+        public Inventory Inventory { get; private set; }
         public Team? Winner { get; private set; }
         public bool IsRunning { get; private set; }
 
@@ -62,9 +82,32 @@ namespace Rpg.Combat
 
         private TaskCompletionSource<IBattleAction> _pendingPlayerAction;
 
+        private void Awake()
+        {
+            Inventory = BuildInventory();
+        }
+
         private void Start()
         {
+            if (messageView == null) Debug.LogWarning("[Battle] 'Message View' vuoto: i messaggi restano solo in Console e la battaglia non aspetta nessuno.");
+
             BeginBattle();
+        }
+
+        private Inventory BuildInventory()
+        {
+            Inventory inventory = new Inventory();
+
+            for (int i = 0; i < Items.Count; i++)
+            {
+                ItemSetup setup = Items[i];
+                if (setup == null || string.IsNullOrEmpty(setup.Name)) continue;
+
+                ItemDefinition item = new ItemDefinition(setup.Name, setup.Kind, setup.Amount, setup.Scope);
+                inventory.Add(item, setup.Count < 1 ? 1 : setup.Count);
+            }
+
+            return inventory;
         }
 
         /// <summary>Punto di ingresso (Start o bottone UI). async void solo qui, al confine con il motore.</summary>
@@ -92,21 +135,18 @@ namespace Rpg.Combat
             {
                 Winner = await RunAsync(combatants);
                 Debug.Log("Battaglia conclusa. Vincitore: " + (Winner.HasValue ? Winner.ToString() : "pareggio"));
-                Winner = await RunAsync(combatants);
-                Debug.Log("Battaglia conclusa. Vincitore: " + (Winner.HasValue ? Winner.ToString() : "pareggio"));
+
+                await AnnounceOutcomeAsync();
 
                 if (Winner == Team.Player && returnToWorldMapOnVictory)
                 {
                     StartCoroutine(ReturnToWorldMapRoutine());
                 }
             }
-            
             catch (Exception exception)
             {
                 Debug.LogException(exception);
             }
-            
-            
             finally
             {
                 IsRunning = false;
@@ -148,7 +188,7 @@ namespace Rpg.Combat
         /// <summary>Un Combatant per ogni cubo con PlayerBehavior, ordinati per Id (p0, p1, p2, e0).</summary>
         private static List<Combatant> BuildFromScene()
         {
-            PlayerBehavior[] found = FindObjectsOfType<PlayerBehavior>();
+            PlayerBehavior[] found = FindObjectsByType<PlayerBehavior>();
             List<PlayerBehavior> cubes = new List<PlayerBehavior>(found);
             cubes.Sort(CompareById);
 
@@ -165,7 +205,11 @@ namespace Rpg.Combat
                 usedIds.Add(id);
 
                 StatBlock stats = new StatBlock(cube.MaxHp, cube.Attack, cube.Defense, cube.Speed);
-                combatants.Add(new Combatant(id, cube.DisplayName, cube.Team, stats));
+                Combatant combatant = new Combatant(id, cube.DisplayName, cube.Team, stats);
+                combatants.Add(combatant);
+
+                DefeatFade fade = cube.GetComponent<DefeatFade>();
+                if (fade != null) fade.Bind(combatant);
             }
 
             return combatants;
@@ -221,15 +265,31 @@ namespace Rpg.Combat
             return true;
         }
 
-        public List<Combatant> SelectableTargets(Combatant actor)
+        /// <summary>
+        /// Lascia finire la dissolvenza dei sconfitti, poi mostra l'esito e aspetta che sia stato letto.
+        /// </summary>
+        private async Task AnnounceOutcomeAsync()
         {
-            return Battle != null ? Battle.Context.AliveEnemiesOf(actor) : new List<Combatant>();
+            while (DefeatFade.AnyRunning) await Task.Yield();
+
+            if (messageView == null || !Winner.HasValue) return;
+
+            messageView.Enqueue(Winner.Value == Team.Player ? "Vittoria!" : "Sconfitta...");
+            await messageView.WaitUntilIdleAsync();
         }
 
-        /// <summary>Attesa/animazione dopo ogni azione. Con UniTask usa UniTask.Delay per restare sul main thread.</summary>
+        /// <summary>
+        /// Dopo ogni azione: aspetta che il riquadro dei messaggi abbia finito davvero
+        /// (coda e dissolvenze comprese), poi il loop passa al personaggio successivo.
+        /// L'attesa e' sullo stato del riquadro, non su un tempo stimato: menu e messaggi
+        /// si scambiano senza sovrapposizioni anche cambiando 'Visible Seconds' nell'Inspector.
+        /// </summary>
         private async Task PresentResultAsync(ActionResult result)
         {
             await Task.Yield();
+            if (messageView == null) return;
+
+            await messageView.WaitUntilIdleAsync();
         }
 
         /// <summary>Lascia leggere il messaggio di vittoria, poi carica la scena della worldmap.</summary>
