@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
-public class MapPlayer : MonoBehaviour
+public class Player : MonoBehaviour
 {
     float speed = 5;
     Vector3 startPosition;
@@ -10,17 +10,32 @@ public class MapPlayer : MonoBehaviour
     bool isMoving = false;
     bool isOnLevel = false;
 
+    static bool returningFromFight = false;
+    static bool level1Completed = false; // <--- Ricorda che il livello 1 è stato completato
+
     void Start()
     {
-        // Salva il punto di partenza e trova automaticamente dove si trova Level1
         startPosition = transform.position;
-        targetPosition = startPosition;
         levelPosition = GameObject.FindGameObjectWithTag("Level1").transform.position;
+
+        if (returningFromFight)
+        {
+            transform.position = levelPosition;
+            targetPosition = levelPosition;
+            isOnLevel = true;
+            returningFromFight = false;
+            level1Completed = true; // <--- Segna il livello come completato al rientro
+        }
+        else
+        {
+            targetPosition = startPosition;
+        }
     }
 
     void Update()
     {
-        // Con un singolo clic su D o A imposta la destinazione e avvia la camminata
+        if (PauseManager.isPaused) return;
+
         if (!isMoving)
         {
             if (Input.GetKeyDown(KeyCode.D))
@@ -35,7 +50,6 @@ public class MapPlayer : MonoBehaviour
             }
         }
 
-        // lo fa andare fluido fino a quando non raggiunge il livello
         if (isMoving)
         {
             transform.position = Vector3.MoveTowards(transform.position, targetPosition, speed * Time.deltaTime);
@@ -47,8 +61,10 @@ public class MapPlayer : MonoBehaviour
             }
         }
 
-        if (isOnLevel && Input.GetKeyDown(KeyCode.Space))
+        // entra nella fight  solo se sei sul livello E non lo hai ancora completato (!level1Completed)
+        if (isOnLevel && !level1Completed && Input.GetKeyDown(KeyCode.Space))
         {
+            returningFromFight = true;
             SceneManager.LoadScene("FightScene1");
         }
     }
