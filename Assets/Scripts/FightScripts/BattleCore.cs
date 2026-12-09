@@ -101,27 +101,65 @@ namespace Rpg.Combat
     public sealed class Combatant
     {
         private readonly List<StatusEffect> _effects = new List<StatusEffect>();
+        private readonly List<MoveDefinition> _moves = new List<MoveDefinition>();
 
         public string Id { get; private set; }
         public string Name { get; private set; }
         public Team Team { get; private set; }
+        public StatGrowth Growth { get; private set; }
+        public int Level { get; private set; }
         public StatBlock BaseStats { get; private set; }
         public int Hp { get; private set; }
 
         public bool IsAlive { get { return Hp > 0; } }
         public IReadOnlyList<StatusEffect> Effects { get { return _effects; } }
+        public IReadOnlyList<MoveDefinition> Moves { get { return _moves; } }
 
         /// <summary>Scatta una sola volta, quando la vita arriva a zero.</summary>
         public event Action<Combatant> Defeated;
 
         public Combatant(string id, string name, Team team, StatBlock stats)
+            : this(id, name, team, stats, null, 1)
+        {
+        }
+
+        public Combatant(string id, string name, Team team, StatBlock stats, StatGrowth growth, int level, IEnumerable<MoveDefinition> moves = null)
         {
             if (stats == null) throw new ArgumentNullException("stats");
             Id = id;
             Name = name;
             Team = team;
+            Growth = growth != null ? growth : new StatGrowth(0, 0, 0, 0);
+
+            // Il progresso e' solo della squadra del giocatore: i nemici restano al livello 1.
+            Level = team == Team.Player && level > 1 ? level : 1;
             BaseStats = stats.Clone();
+
+            for (int i = 1; i < Level; i++) ApplyGrowth();
+
+            if (moves != null) _moves.AddRange(moves);
+            if (_moves.Count == 0) _moves.Add(new MoveDefinition());
+
             Hp = GetStat(StatType.MaxHp);
+        }
+
+        /// <summary>Aumenta il livello e applica la crescita permanente dell'archetipo.</summary>
+        public void LevelUp()
+        {
+            if (Team != Team.Player) return;
+
+            int hpGain = Growth.MaxHp;
+            Level++;
+            ApplyGrowth();
+            Hp = Math.Min(MaxHp, Hp + hpGain);
+        }
+
+        private void ApplyGrowth()
+        {
+            BaseStats.MaxHp += Growth.MaxHp;
+            BaseStats.Attack += Growth.Attack;
+            BaseStats.Defense += Growth.Defense;
+            BaseStats.Speed += Growth.Speed;
         }
 
         /// <summary>Statistica effettiva: base + modificatori flat, poi modificatori percentuali.</summary>
@@ -421,18 +459,36 @@ namespace Rpg.Combat
         }
     }
 
-    /// <summary>Attacco singolo con variazione +/-10%: implementazione di riferimento.</summary>
+    /// <summary>Formula del danno, identica per attacchi del giocatore e dell'AI.</summary>
+    public static class DamageFormula
+    {
+        public const float CriticalChance = 0.125f;
+        public const float CriticalMultiplier = 1.5f;
+
+        public static int Compute(int attack, int movePower, int level, int defense, Random rng, out bool critical, float bonusCriticalChance = 0f)
+        {
+            float raw = (attack * movePower * (2f * level / 5f + 2f)) / (50f * defense);
+
+            critical = rng != null && rng.NextDouble() < CriticalChance + bonusCriticalChance;
+            if (critical) raw *= CriticalMultiplier;
+
+            int damage = (int)Math.Round(raw);
+            return damage < 1 ? 1 : damage;
+        }
+    }
+
+    /// <summary>Attacco con una mossa: nome e potenza vengono dalla scelta del menu.</summary>
     public sealed class AttackAction : IBattleAction
     {
         public Combatant Target { get; private set; }
-        public int PowerPercent { get; private set; }
+        public MoveDefinition Move { get; private set; }
 
-        public string Name { get { return "Attacco"; } }
+        public string Name { get { return Move != null ? Move.Name : "Attacco"; } }
 
-        public AttackAction(Combatant target, int powerPercent = 100)
+        public AttackAction(Combatant target, MoveDefinition move)
         {
             Target = target;
-            PowerPercent = powerPercent;
+            Move = move;
         }
 
         public bool CanExecute(Combatant actor, BattleContext context)
@@ -444,15 +500,101 @@ namespace Rpg.Combat
         {
             if (!CanExecute(actor, context)) return ActionResult.Fail("Bersaglio non valido.");
 
-            int attack = actor.Attack * PowerPercent / 100;
-            int damage = attack - Target.Defense;
-            if (damage < 1) damage = 1;
+            ActionResult result = ActionResult.Ok();
 
-            Target.ApplyDamage(damage);
+            if (Move != null && Move.Power > 0)
+            {
+                bool critical;
+                float bonusCriticalChance = Move.Effect == MoveEffect.CriticalChanceBonus ? Move.EffectAmount : 0f;
+                int damage = DamageFormula.Compute(actor.Attack, Move.Power, actor.Level, Target.Defense, context.Rng, out critical, bonusCriticalChance);
 
-            ActionResult result = ActionResult.Ok(string.Format("{0} colpisce {1} per {2} danni.", actor.Name, Target.Name, damage));
-            if (!Target.IsAlive) result.Messages.Add(string.Format("{0} e' stato sconfitto.", Target.Name));
+                Target.ApplyDamage(damage);
+
+                result.Messages.Add(string.Format("{0} hits {1} for {2} damages.", actor.Name, Target.Name, damage));
+                if (critical) result.Messages.Add("Critical Hit!");
+                if (!Target.IsAlive) result.Messages.Add(string.Format("{0} is KO.", Target.Name));
+            }
+
+            if (Move != null) ApplyMoveEffect(actor, context, result);
             return result;
+        }
+
+        private void ApplyMoveEffect(Combatant actor, BattleContext context, ActionResult result)
+        {
+            switch (Move.Effect)
+            {
+                case MoveEffect.LowerDefense:
+                    ApplyStatEffect(actor, Target, StatType.Defense, "DEF", result);
+                    return;
+
+                case MoveEffect.LowerAttack:
+                    ApplyStatEffect(actor, Target, StatType.Attack, "ATK", result);
+                    return;
+
+                case MoveEffect.PartySpeedUp:
+                    ApplyPartyStatEffect(actor, context, StatType.Speed, "SPD", result);
+                    return;
+
+                case MoveEffect.PartyDefenseUp:
+                    ApplyPartyStatEffect(actor, context, StatType.Defense, "DEF", result);
+                    return;
+
+                case MoveEffect.PartyAttackUp:
+                    ApplyPartyStatEffect(actor, context, StatType.Attack, "ATK", result);
+                    return;
+
+                case MoveEffect.PartyHeal:
+                    ApplyPartyHeal(actor, context, result);
+                    return;
+            }
+        }
+
+        private void ApplyStatEffect(Combatant actor, Combatant target, StatType stat, string label, ActionResult result)
+        {
+            if (!target.IsAlive) return;
+
+            target.AddEffect(CreateStatEffect(stat, label));
+            result.Messages.Add(string.Format("{0} uses {1}: {2} {3} for {4} turns.",
+                actor.Name, Move.Name, target.Name, FormatPercent(Move.EffectAmount), Move.EffectTurns));
+        }
+
+        private void ApplyPartyStatEffect(Combatant actor, BattleContext context, StatType stat, string label, ActionResult result)
+        {
+            List<Combatant> allies = context.AliveAlliesOf(actor);
+            for (int i = 0; i < allies.Count; i++)
+                allies[i].AddEffect(CreateStatEffect(stat, label));
+
+            result.Messages.Add(string.Format("{0} uses {1}: party {2} {3} for {4} turns.",
+                actor.Name, Move.Name, label, FormatPercent(Move.EffectAmount), Move.EffectTurns));
+        }
+
+        private StatusEffect CreateStatEffect(StatType stat, string label)
+        {
+            // Il tick avviene all'inizio del turno: +1 fa durare l'effetto per i turni richiesti.
+            StatusEffect effect = new StatusEffect(label + " " + FormatPercent(Move.EffectAmount), Move.EffectTurns + 1);
+            effect.Add(stat, 0, Move.EffectAmount);
+            return effect;
+        }
+
+        private void ApplyPartyHeal(Combatant actor, BattleContext context, ActionResult result)
+        {
+            List<Combatant> allies = context.AliveAlliesOf(actor);
+            result.Messages.Add(string.Format("{0} uses {1}: party recovers {2}% HP.",
+                actor.Name, Move.Name, (int)Math.Round(Move.EffectAmount * 100f)));
+
+            for (int i = 0; i < allies.Count; i++)
+            {
+                Combatant ally = allies[i];
+                int before = ally.Hp;
+                ally.Heal((int)Math.Round(ally.MaxHp * Move.EffectAmount));
+                result.Messages.Add(string.Format("{0} recovers {1} HP.", ally.Name, ally.Hp - before));
+            }
+        }
+
+        private static string FormatPercent(float value)
+        {
+            int percent = (int)Math.Round(value * 100f);
+            return (percent > 0 ? "+" : "") + percent + "%";
         }
     }
 
@@ -587,7 +729,7 @@ namespace Rpg.Combat
 
     /// <summary>
     /// Strategia dell'ordine dei turni. Il resto del motore conosce solo questa classe:
-    /// cambiare da "fasi alternate" a "iniziativa per velocita'" non tocca azioni, AI o UI.
+    /// cambiare modello (round per velocita' o carica) non tocca azioni, AI o UI.
     /// </summary>
     public abstract class TurnScheduler
     {
@@ -613,31 +755,23 @@ namespace Rpg.Combat
     }
 
     /// <summary>
-    /// "Turni alternati" nel senso classico: prima tutti i personaggi del player
-    /// (ordinati per velocita' decrescente), poi tutti i nemici, poi si ricomincia.
+    /// Un round per volta: tutti i combattenti vivi agiscono una sola volta,
+    /// dal piu' veloce al piu' lento. Poi inizia il round successivo.
     /// </summary>
-    public sealed class AlternatingScheduler : TurnScheduler
+    public sealed class SpeedOrderScheduler : TurnScheduler
     {
         private readonly List<Combatant> _all = new List<Combatant>();
-        private readonly List<Combatant> _queue = new List<Combatant>();
+        private readonly List<Combatant> _order = new List<Combatant>();
         private int _index = -1;
         private bool _initialized;
 
         public int Round { get; private set; }
 
-        /// <summary>Se true (default) l'ordine interno alle squadre viene ricalcolato a ogni round.</summary>
-        public bool ResortEachRound { get; set; }
-
-        public AlternatingScheduler()
-        {
-            ResortEachRound = true;
-        }
-
         public override void Initialize(IReadOnlyList<Combatant> combatants)
         {
             _all.Clear();
             if (combatants != null) _all.AddRange(combatants);
-            _queue.Clear();
+            _order.Clear();
             _index = -1;
             Round = 0;
             _initialized = true;
@@ -649,25 +783,25 @@ namespace Rpg.Combat
 
             while (true)
             {
-                Combatant next = NextAliveInQueue();
+                Combatant next = NextAliveInOrder();
                 if (next != null) return next;
 
-                // Coda esaurita: se una squadra e' stata spazzata via, la battaglia e' finita.
+                // Round finito: se una squadra e' stata spazzata via, la battaglia e' finita.
                 if (!AnyAlive(_all, Team.Player) || !AnyAlive(_all, Team.Enemy)) return null;
 
                 Round++;
-                BuildQueue();
+                BuildOrder();
                 _index = -1;
             }
         }
 
-        /// <summary>Prossimo vivo nella coda del round corrente, o null se la coda e' finita.</summary>
-        private Combatant NextAliveInQueue()
+        /// <summary>Prossimo vivo nell'ordine del round corrente, o null se il round e' finito.</summary>
+        private Combatant NextAliveInOrder()
         {
-            while (_index + 1 < _queue.Count)
+            while (_index + 1 < _order.Count)
             {
                 _index++;
-                Combatant candidate = _queue[_index];
+                Combatant candidate = _order[_index];
                 if (candidate.IsAlive) return candidate;
             }
 
@@ -676,31 +810,20 @@ namespace Rpg.Combat
 
         public override void OnTurnEnded(Combatant actor)
         {
-            // Nessuna operazione: la coda e' gia' costruita per il round corrente.
+            // Nessuna operazione: l'ordine del round e' gia' pronto, un'azione per combattente.
         }
 
-        private void BuildQueue()
+        private void BuildOrder()
         {
-            _queue.Clear();
-            AppendTeam(Team.Player);
-            AppendTeam(Team.Enemy);
-        }
-
-        private void AppendTeam(Team team)
-        {
-            // Ordina solo il blocco della squadra: i due blocchi (player, nemici) restano separati.
-            List<Combatant> block = new List<Combatant>();
+            _order.Clear();
             for (int i = 0; i < _all.Count; i++)
-            {
-                Combatant c = _all[i];
-                if (c.Team == team && c.IsAlive) block.Add(c);
-            }
-            block.Sort(CompareBySpeed);
-            _queue.AddRange(block);
+                if (_all[i].IsAlive) _order.Add(_all[i]);
+
+            _order.Sort(CompareBySpeed);
         }
 
-        /// <summary>La velocita' decide chi agisce prima dentro la stessa squadra.</summary>
-        private int CompareBySpeed(Combatant a, Combatant b)
+        /// <summary>Piu' veloce prima; a parita' di velocita' l'Id minore (determinismo).</summary>
+        private static int CompareBySpeed(Combatant a, Combatant b)
         {
             if (a.Speed != b.Speed) return b.Speed.CompareTo(a.Speed);
             return string.CompareOrdinal(a.Id, b.Id);
@@ -983,7 +1106,9 @@ namespace Rpg.Combat
                 return Task.FromResult<IBattleAction>(new WaitAction());
 
             Combatant target = targets[context.Rng.Next(targets.Count)];
-            return Task.FromResult<IBattleAction>(new AttackAction(target));
+            IReadOnlyList<MoveDefinition> moves = actor.Moves;
+            MoveDefinition move = moves.Count > 0 ? moves[context.Rng.Next(moves.Count)] : null;
+            return Task.FromResult<IBattleAction>(new AttackAction(target, move));
         }
     }
 

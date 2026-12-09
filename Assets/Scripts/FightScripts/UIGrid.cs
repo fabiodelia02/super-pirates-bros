@@ -224,18 +224,22 @@ namespace Rpg.Combat
         }
 
         /// <summary>
-        /// Menu standard del turno: Attacca (un bersaglio per nemico vivo), Cura (per alleato vivo)
-        /// e Attendi. healAmount = 0 nasconde la riga Cura.
+        /// Menu standard del turno: una riga per mossa (una casella per nemico vivo),
+        /// Cura (per alleato vivo) e Attendi. healAmount = 0 nasconde la riga Cura.
         /// </summary>
         public static UIGrid BuildTurnMenu(Combatant actor, BattleContext context, int healAmount = 20)
         {
             UIGrid grid = new UIGrid(actor, context);
 
             List<Combatant> enemies = context.AliveEnemiesOf(actor);
-            List<MenuCell> attacks = new List<MenuCell>();
-            for (int i = 0; i < enemies.Count; i++)
-                attacks.Add(new MenuCell(enemies[i].Name, new AttackAction(enemies[i])));
-            grid.AddRow("Attacca", attacks);
+            IReadOnlyList<MoveDefinition> moves = actor.Moves;
+            for (int m = 0; m < moves.Count; m++)
+            {
+                List<MenuCell> cells = new List<MenuCell>();
+                for (int i = 0; i < enemies.Count; i++)
+                    cells.Add(new MenuCell(enemies[i].Name, new AttackAction(enemies[i], moves[m])));
+                grid.AddRow(moves[m].Name, cells);
+            }
 
             if (healAmount > 0)
             {

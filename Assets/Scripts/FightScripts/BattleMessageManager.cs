@@ -36,9 +36,15 @@ namespace Rpg.Combat
         /// <summary>Scatta quando l'ultimo messaggio della coda e' stato mostrato: il menu puo' tornare.</summary>
         public event Action DisplayFinished;
 
+        private struct QueuedMessage
+        {
+            public string Text;
+            public float Seconds;
+        }
+
         private Text _text;
         private CanvasGroup _group;
-        private readonly Queue<string> _queue = new Queue<string>();
+        private readonly Queue<QueuedMessage> _queue = new Queue<QueuedMessage>();
         private readonly List<TaskCompletionSource<bool>> _idleWaiters = new List<TaskCompletionSource<bool>>();
         private Coroutine _routine;
 
@@ -98,25 +104,75 @@ namespace Rpg.Combat
             if (wasShowing && DisplayFinished != null) DisplayFinished();
         }
 
-        /// <summary>Accoda un messaggio: viene mostrato appena i precedenti sono finiti.</summary>
+        /// <summary>Accoda un messaggio con la durata standard di 'Visible Seconds'.</summary>
         public void Enqueue(string message)
+        {
+            Enqueue(message, -1f);
+        }
+
+        /// <summary>Accoda un messaggio con una durata propria; un valore negativo usa 'Visible Seconds'.</summary>
+        public void Enqueue(string message, float holdSeconds)
         {
             if (_text == null || string.IsNullOrEmpty(message)) return;
             if (_queue.Count >= maxQueuedMessages) return;
 
-            _queue.Enqueue(message);
+            _queue.Enqueue(new QueuedMessage { Text = message, Seconds = holdSeconds });
             IsShowing = true;
             if (_routine == null) _routine = StartCoroutine(PlayQueue());
+        }
+
+        /// <summary>Mostra subito un messaggio fuori coda con la durata di 'Visible Seconds'.</summary>
+        public Task ShowAsync(string message)
+        {
+            return ShowForSecondsAsync(message, visibleSeconds);
+        }
+
+        /// <summary>
+        /// Mostra subito un messaggio fuori coda e aspetta i secondi indicati.
+        /// Usato per l'esito: il cambio scena parte solo dopo che il testo e' stato a schermo.
+        /// </summary>
+        public async Task ShowForSecondsAsync(string message, float seconds)
+        {
+            if (_text == null || string.IsNullOrEmpty(message)) return;
+
+            if (!isActiveAndEnabled)
+            {
+                Debug.LogWarning("[Messaggi] Testo non mostrato, riquadro disattivato: " + message);
+                return;
+            }
+
+            if (_routine != null)
+            {
+                StopCoroutine(_routine);
+                _routine = null;
+            }
+
+            _queue.Clear();
+            _text.text = message;
+            SetAlpha(1f);
+            IsShowing = true;
+
+            float end = Time.realtimeSinceStartup + seconds;
+            while (Time.realtimeSinceStartup < end) await Task.Yield();
+
+            SetAlpha(0f);
+            _text.text = string.Empty;
+            IsShowing = false;
+
+            CompleteIdleWaiters();
+            if (DisplayFinished != null) DisplayFinished();
         }
 
         private IEnumerator PlayQueue()
         {
             while (_queue.Count > 0)
             {
-                _text.text = _queue.Dequeue();
+                QueuedMessage queued = _queue.Dequeue();
+                _text.text = queued.Text;
                 SetAlpha(1f);
 
-                if (visibleSeconds > 0f) yield return new WaitForSecondsRealtime(visibleSeconds);
+                float seconds = queued.Seconds >= 0f ? queued.Seconds : visibleSeconds;
+                if (seconds > 0f) yield return new WaitForSecondsRealtime(seconds);
 
                 SetAlpha(0f);
             }

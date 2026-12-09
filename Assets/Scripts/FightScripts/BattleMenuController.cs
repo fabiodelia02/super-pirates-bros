@@ -19,6 +19,7 @@ namespace Rpg.Combat
         {
             Closed,
             Actions,
+            Moves,
             Items,
             Targets
         }
@@ -52,9 +53,9 @@ namespace Rpg.Combat
         [SerializeField] private Text statsText;
 
         [Header("Mosse")]
-        [SerializeField] private string attackLabel = "Attacca";
-        [SerializeField] private string itemLabel = "Oggetti";
-        [SerializeField] private string defendLabel = "Difesa";
+        [SerializeField] private string attackLabel;
+        [SerializeField] private string itemLabel;
+        [SerializeField] private string defendLabel;
 
         private readonly List<Combatant> _targets = new List<Combatant>();
         private Image[] _frames;
@@ -66,6 +67,7 @@ namespace Rpg.Combat
         private int _index;
         private int _actionRow;
         private ItemDefinition _selectedItem;
+        private MoveDefinition _selectedMove;
         private bool _selectAllTargets;
         private Coroutine _openRoutine;
         private IBattleAction _pendingAction;
@@ -81,6 +83,12 @@ namespace Rpg.Combat
             get
             {
                 if (_stage == MenuStage.Actions) return ActionRowCount;
+
+                if (_stage == MenuStage.Moves)
+                {
+                    int moves = MoveCount;
+                    return moves < RowCapacity ? moves : RowCapacity;
+                }
 
                 if (_stage == MenuStage.Items)
                 {
@@ -100,6 +108,11 @@ namespace Rpg.Combat
                 Inventory inventory = GetInventory();
                 return inventory != null ? inventory.Items.Count : 0;
             }
+        }
+
+        private int MoveCount
+        {
+            get { return _actor != null ? _actor.Moves.Count : 0; }
         }
 
         private void Awake()
@@ -219,6 +232,12 @@ namespace Rpg.Combat
                 return;
             }
 
+            if (_stage == MenuStage.Moves)
+            {
+                ConfirmMove();
+                return;
+            }
+
             if (_stage == MenuStage.Targets) ConfirmTarget();
         }
 
@@ -238,7 +257,7 @@ namespace Rpg.Combat
                 return;
             }
 
-            OpenTargets();
+            OpenMoves();
         }
 
         private void ConfirmItem()
@@ -250,6 +269,15 @@ namespace Rpg.Combat
             OpenTargets();
         }
 
+        private void ConfirmMove()
+        {
+            MoveDefinition move = MoveAt(_index);
+            if (move == null) return;
+
+            _selectedMove = move;
+            OpenTargets();
+        }
+
         private void ConfirmTarget()
         {
             if (_selectedItem != null)
@@ -258,9 +286,9 @@ namespace Rpg.Combat
                 return;
             }
 
-            if (_index < 0 || _index >= _targets.Count) return;
+            if (_index < 0 || _index >= _targets.Count || _selectedMove == null) return;
 
-            Submit(new AttackAction(_targets[_index]));
+            Submit(new AttackAction(_targets[_index], _selectedMove));
         }
 
         private IEnumerable<Combatant> TargetsToUse()
@@ -275,11 +303,11 @@ namespace Rpg.Combat
             if (_stage == MenuStage.Targets)
             {
                 if (_actionRow == ItemRow) OpenItems();
-                else BackToActions();
+                else OpenMoves();
                 return;
             }
 
-            if (_stage == MenuStage.Items) BackToActions();
+            if (_stage == MenuStage.Moves || _stage == MenuStage.Items) BackToActions();
         }
 
         private void BackToActions()
@@ -287,6 +315,7 @@ namespace Rpg.Combat
             _stage = MenuStage.Actions;
             _index = _actionRow;
             _selectedItem = null;
+            _selectedMove = null;
             _selectAllTargets = false;
             _targets.Clear();
             Refresh();
@@ -310,6 +339,25 @@ namespace Rpg.Combat
             Refresh();
         }
 
+        private void OpenMoves()
+        {
+            _actionRow = AttackRow;
+            _selectedMove = null;
+            _selectedItem = null;
+            _selectAllTargets = false;
+            _targets.Clear();
+
+            if (MoveCount == 0)
+            {
+                Debug.LogWarning("[Menu] Nessuna mossa: aggiungi mosse al PlayerBehavior o usa le mosse di base.");
+                return;
+            }
+
+            _stage = MenuStage.Moves;
+            _index = 0;
+            Refresh();
+        }
+
         private void OpenTargets()
         {
             BattleContext context = Context();
@@ -317,6 +365,7 @@ namespace Rpg.Combat
 
             bool item = _actionRow == ItemRow;
             if (item && _selectedItem == null) return;
+            if (!item && _selectedMove == null) return;
 
             _targets.Clear();
             _selectAllTargets = false;
@@ -380,6 +429,7 @@ namespace Rpg.Combat
             _actionRow = AttackRow;
             _index = 0;
             _selectedItem = null;
+            _selectedMove = null;
             _selectAllTargets = false;
             _targets.Clear();
             _stage = MenuStage.Actions;
@@ -394,6 +444,7 @@ namespace Rpg.Combat
             StopOpening();
             _stage = MenuStage.Closed;
             _selectedItem = null;
+            _selectedMove = null;
             _selectAllTargets = false;
             _targets.Clear();
             RestoreFills();
@@ -452,6 +503,15 @@ namespace Rpg.Combat
             Inventory inventory = GetInventory();
             if (inventory == null || row < 0 || row >= inventory.Items.Count || row >= RowCapacity) return null;
             return inventory.Items[row].Item;
+        }
+
+        private MoveDefinition MoveAt(int row)
+        {
+            if (_actor == null) return null;
+
+            IReadOnlyList<MoveDefinition> moves = _actor.Moves;
+            if (row < 0 || row >= moves.Count || row >= RowCapacity) return null;
+            return moves[row];
         }
 
         private bool IsPlayerTurn()
@@ -552,6 +612,7 @@ namespace Rpg.Combat
 
         private string TurnTitle()
         {
+            if (_stage == MenuStage.Moves) return "Quale azione vuoi effettuare?";
             if (_stage == MenuStage.Items) return "Quale oggetto vuoi selezionare?";
             if (_stage == MenuStage.Targets)
                 return _actionRow == AttackRow ? "Scegli il bersaglio" : "Su chi vuoi usarlo";
@@ -561,6 +622,7 @@ namespace Rpg.Combat
 
         private string HintLine()
         {
+            if (_stage == MenuStage.Moves) return "W/S mossa   Invio conferma   Esc indietro";
             if (_stage == MenuStage.Items) return "W/S oggetto   Invio conferma   Esc indietro";
 
             if (_stage == MenuStage.Targets)
@@ -584,6 +646,12 @@ namespace Rpg.Combat
         {
             if (_stage == MenuStage.Actions) return ActionLabel(row);
 
+            if (_stage == MenuStage.Moves)
+            {
+                MoveDefinition move = MoveAt(row);
+                return move != null ? move.Name + " (" + move.Power + ")" : string.Empty;
+            }
+
             if (_stage == MenuStage.Items)
             {
                 ItemDefinition item = ItemAt(row);
@@ -597,7 +665,10 @@ namespace Rpg.Combat
         {
             if (_actor == null) return;
 
-            if (actorNameText != null) actorNameText.text = _actor.Name;
+            if (actorNameText != null)
+                actorNameText.text = _actor.Team == Team.Player
+                    ? _actor.Name + "  Lv." + _actor.Level
+                    : _actor.Name;
             if (statsText == null) return;
 
             statsText.text = StatLine("HP", _actor.Hp + "/" + _actor.MaxHp)

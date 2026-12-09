@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -12,10 +11,13 @@ namespace Rpg.Combat
     public sealed class CombatantSetup
     {
         public string Name = "Eroe";
+        public StatGrowth Growth = new StatGrowth(0, 0, 0, 0);
+        public int Level = 1;
         public int MaxHp = 100;
         public int Attack = 12;
         public int Defense = 5;
         public int Speed = 10;
+        public List<MoveDefinition> Moves = new List<MoveDefinition>();
     }
 
     /// <summary>Un oggetto dell'inventario iniziale, impostabile dall'Inspector.</summary>
@@ -51,7 +53,7 @@ namespace Rpg.Combat
         public List<ItemSetup> Items = new List<ItemSetup>();
 
         [Header("Ordine dei turni")]
-        [Tooltip("Attivo: iniziativa a carica (la velocita' decide anche la frequenza). Spento: fasi alternate.")]
+        [Tooltip("Attivo: iniziativa a carica. Spento: un round dal piu' veloce al piu' lento, un'azione per combattente.")]
         public bool useChargeTimeInitiative = false;
 
         [Tooltip("Punti azione necessari per agire (solo con iniziativa a carica).")]
@@ -68,8 +70,8 @@ namespace Rpg.Combat
         [Tooltip("Nome esatto della scena della worldmap, come scritto in File > Build Settings.")]
         public string worldMapSceneName = "WorldMap";
 
-        [Tooltip("Secondi di attesa per leggere il messaggio di vittoria prima del cambio scena.")]
-        public float returnToWorldMapDelay = 2.5f;
+        [Tooltip("Secondi in cui il messaggio di vittoria resta a schermo prima del cambio scena.")]
+        public float victoryMessageSeconds = 3f;
 
         public BattleSystem Battle { get; private set; }
         public Inventory Inventory { get; private set; }
@@ -138,10 +140,7 @@ namespace Rpg.Combat
 
                 await AnnounceOutcomeAsync();
 
-                if (Winner == Team.Player && returnToWorldMapOnVictory)
-                {
-                    StartCoroutine(ReturnToWorldMapRoutine());
-                }
+                if (Winner == Team.Player && returnToWorldMapOnVictory) ReturnToWorldMap();
             }
             catch (Exception exception)
             {
@@ -160,7 +159,7 @@ namespace Rpg.Combat
 
             TurnScheduler scheduler = useChargeTimeInitiative
                 ? (TurnScheduler)new ChargeTimeScheduler(chargeThreshold)
-                : new AlternatingScheduler();
+                : new SpeedOrderScheduler();
 
             Battle = new BattleSystem(context, scheduler);
             Battle.TurnStarted += actor => { if (TurnChanged != null) TurnChanged(actor); };
@@ -205,7 +204,7 @@ namespace Rpg.Combat
                 usedIds.Add(id);
 
                 StatBlock stats = new StatBlock(cube.MaxHp, cube.Attack, cube.Defense, cube.Speed);
-                Combatant combatant = new Combatant(id, cube.DisplayName, cube.Team, stats);
+                Combatant combatant = new Combatant(id, cube.DisplayName, cube.Team, stats, cube.Growth, cube.Level, cube.Moves);
                 combatants.Add(combatant);
 
                 DefeatFade fade = cube.GetComponent<DefeatFade>();
@@ -243,7 +242,7 @@ namespace Rpg.Combat
         private static Combatant Build(CombatantSetup setup, string id, Team team)
         {
             StatBlock stats = new StatBlock(setup.MaxHp, setup.Attack, setup.Defense, setup.Speed);
-            return new Combatant(id, setup.Name, team, stats);
+            return new Combatant(id, setup.Name, team, stats, setup.Growth, setup.Level, setup.Moves);
         }
 
         /// <summary>Richiesta di input: il menu mostra le caselle e chiama SubmitPlayerAction.</summary>
@@ -274,8 +273,38 @@ namespace Rpg.Combat
 
             if (messageView == null || !Winner.HasValue) return;
 
-            messageView.Enqueue(Winner.Value == Team.Player ? "Vittoria!" : "Sconfitta...");
-            await messageView.WaitUntilIdleAsync();
+            if (Winner.Value == Team.Player)
+            {
+                await ShowLevelUpsAsync();
+                await messageView.ShowForSecondsAsync("Vittoria!", victoryMessageSeconds);
+            }
+            else
+            {
+                messageView.Enqueue("Sconfitta...");
+                await messageView.WaitUntilIdleAsync();
+            }
+        }
+
+        /// <summary>Un livello per ogni personaggio della squadra, con il messaggio degli aumenti.</summary>
+        private async Task ShowLevelUpsAsync()
+        {
+            if (Battle == null) return;
+
+            IReadOnlyList<Combatant> combatants = Battle.Context.Combatants;
+            for (int i = 0; i < combatants.Count; i++)
+            {
+                Combatant combatant = combatants[i];
+                if (combatant.Team != Team.Player) continue;
+
+                StatGrowth growth = combatant.Growth;
+                combatant.LevelUp();
+
+                string message = string.Format(
+                    "{0} sale al livello {1}!   +{2} HP    +{3} ATK    +{4} DEF    +{5} SPD",
+                    combatant.Name, combatant.Level, growth.MaxHp, growth.Attack, growth.Defense, growth.Speed);
+
+                await messageView.ShowAsync(message);
+            }
         }
 
         /// <summary>
@@ -292,15 +321,13 @@ namespace Rpg.Combat
             await messageView.WaitUntilIdleAsync();
         }
 
-        /// <summary>Lascia leggere il messaggio di vittoria, poi carica la scena della worldmap.</summary>
-        private IEnumerator ReturnToWorldMapRoutine()
+        /// <summary>Chiamato quando il messaggio di vittoria e' finito: carica la worldmap.</summary>
+        private void ReturnToWorldMap()
         {
-            yield return new WaitForSecondsRealtime(Mathf.Max(0f, returnToWorldMapDelay));
-
             if (string.IsNullOrEmpty(worldMapSceneName))
             {
                 Debug.LogWarning("[Battle] Vittoria, ma 'World Map Scene Name' e' vuoto: nessun cambio scena.");
-                yield break;
+                return;
             }
 
             Debug.Log("[Battle] Ritorno alla worldmap: " + worldMapSceneName);
