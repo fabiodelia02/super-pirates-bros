@@ -20,17 +20,6 @@ namespace Rpg.Combat
         public List<MoveDefinition> Moves = new List<MoveDefinition>();
     }
 
-    /// <summary>Un oggetto dell'inventario iniziale, impostabile dall'Inspector.</summary>
-    [Serializable]
-    public sealed class ItemSetup
-    {
-        public string Name = "Pozione";
-        public ItemKind Kind = ItemKind.Cura;
-        public ItemScope Scope = ItemScope.BersaglioSingolo;
-        public int Amount = 20;
-        public int Count = 1;
-    }
-
     /// <summary>
     /// Ponte tra Unity e il motore: costruisce la battaglia e gestisce l'input del player
     /// tramite TaskCompletionSource, che il menu completa alla pressione di Invio.
@@ -47,10 +36,6 @@ namespace Rpg.Combat
 
         [Header("Nemici (usata solo se buildFromSceneCubes e' spento)")]
         public List<CombatantSetup> Enemies = new List<CombatantSetup>();
-
-        [Header("Inventario iniziale")]
-        [Tooltip("Oggetti disponibili in battaglia, nell'ordine in cui compaiono nel menu.")]
-        public List<ItemSetup> Items = new List<ItemSetup>();
 
         [Header("Ordine dei turni")]
         [Tooltip("Attivo: iniziativa a carica. Spento: un round dal piu' veloce al piu' lento, un'azione per combattente.")]
@@ -74,7 +59,6 @@ namespace Rpg.Combat
         public float victoryMessageSeconds = 3f;
 
         public BattleSystem Battle { get; private set; }
-        public Inventory Inventory { get; private set; }
         public Team? Winner { get; private set; }
         public bool IsRunning { get; private set; }
 
@@ -84,32 +68,11 @@ namespace Rpg.Combat
 
         private TaskCompletionSource<IBattleAction> _pendingPlayerAction;
 
-        private void Awake()
-        {
-            Inventory = BuildInventory();
-        }
-
         private void Start()
         {
             if (messageView == null) Debug.LogWarning("[Battle] 'Message View' vuoto: i messaggi restano solo in Console e la battaglia non aspetta nessuno.");
 
             BeginBattle();
-        }
-
-        private Inventory BuildInventory()
-        {
-            Inventory inventory = new Inventory();
-
-            for (int i = 0; i < Items.Count; i++)
-            {
-                ItemSetup setup = Items[i];
-                if (setup == null || string.IsNullOrEmpty(setup.Name)) continue;
-
-                ItemDefinition item = new ItemDefinition(setup.Name, setup.Kind, setup.Amount, setup.Scope);
-                inventory.Add(item, setup.Count < 1 ? 1 : setup.Count);
-            }
-
-            return inventory;
         }
 
         /// <summary>Punto di ingresso (Start o bottone UI). async void solo qui, al confine con il motore.</summary>

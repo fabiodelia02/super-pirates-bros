@@ -1,4 +1,5 @@
 using System;
+using UnityEngine;
 
 namespace Rpg.Combat
 {
@@ -37,19 +38,46 @@ namespace Rpg.Combat
         PartyHeal
     }
 
-    /// <summary>Una mossa: nome, potenza e effetto usati dal menu e dall'AttackAction.</summary>
+    /// <summary>Squadra su cui la mossa applica danno ed effetti.</summary>
+    public enum MoveTargetTeam
+    {
+        Enemy,
+        Ally
+    }
+
+    /// <summary>Quanti bersagli della squadra scelta coinvolge la mossa.</summary>
+    public enum MoveTargetScope
+    {
+        SingleTarget,
+        WholeTeam
+    }
+
+    /// <summary>Una mossa: nome, potenza, bersagli, effetto e cooldown usati dal menu e dall'AttackAction.</summary>
     [Serializable]
     public sealed class MoveDefinition
     {
         public string Name = "Attacco";
         public int Power = 40;
+
+        [Tooltip("Squadra bersagliata: Enemy = avversari, Ally = la tua squadra (per i buff).")]
+        public MoveTargetTeam TargetTeam = MoveTargetTeam.Enemy;
+
+        [Tooltip("SingleTarget = un solo bersaglio scelto. WholeTeam = tutto il team scelto.")]
+        public MoveTargetScope TargetScope = MoveTargetScope.SingleTarget;
+
         public MoveEffect Effect = MoveEffect.None;
 
-        /// <summary>Variazione percentuale: 0.3 = +30%, -0.3 = -30%. Per PartyHeal e' la frazione di HP curata.</summary>
-        public float EffectAmount;
+        [Tooltip("Percentuale dell'effetto: 30 = +30%, -30 = -30%. " +
+                 "Per CriticalChanceBonus: 100 raddoppia la probabilita' base di critico. " +
+                 "Per PartyHeal: percentuale degli HP massimi di ogni bersaglio.")]
+        public int EffectPercent;
 
-        /// <summary>Durata in turni degli effetti sulle statistiche.</summary>
+        [Tooltip("Durata in turni degli effetti sulle statistiche.")]
         public int EffectTurns = 3;
+
+        [Min(0)]
+        [Tooltip("Turni di attesa prima di poter riusare la mossa. 0 = nessun cooldown.")]
+        public int Cooldown;
 
         public MoveDefinition()
         {

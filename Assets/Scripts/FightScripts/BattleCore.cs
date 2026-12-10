@@ -102,6 +102,7 @@ namespace Rpg.Combat
     {
         private readonly List<StatusEffect> _effects = new List<StatusEffect>();
         private readonly List<MoveDefinition> _moves = new List<MoveDefinition>();
+        private readonly Dictionary<MoveDefinition, int> _cooldowns = new Dictionary<MoveDefinition, int>();
 
         public string Id { get; private set; }
         public string Name { get; private set; }
@@ -233,6 +234,43 @@ namespace Rpg.Combat
                 if (_effects[i].RemainingTurns <= 0) _effects.RemoveAt(i);
             }
         }
+
+        /// <summary>Turni che mancano prima di poter riusare la mossa (0 = pronta).</summary>
+        public int GetCooldown(MoveDefinition move)
+        {
+            if (move == null) return 0;
+
+            int remaining;
+            return _cooldowns.TryGetValue(move, out remaining) ? remaining : 0;
+        }
+
+        public bool IsMoveReady(MoveDefinition move)
+        {
+            return move != null && GetCooldown(move) <= 0;
+        }
+
+        public void StartMoveCooldown(MoveDefinition move)
+        {
+            if (move == null || move.Cooldown <= 0) return;
+
+            // Il tick avviene all'inizio del turno: +1 fa saltare esattamente i turni indicati.
+            _cooldowns[move] = move.Cooldown + 1;
+        }
+
+        /// <summary>Da chiamare all'inizio del turno dell'attore: scala di un turno i cooldown.</summary>
+        public void TickCooldowns()
+        {
+            if (_cooldowns.Count == 0) return;
+
+            List<MoveDefinition> keys = new List<MoveDefinition>(_cooldowns.Keys);
+            for (int i = 0; i < keys.Count; i++)
+            {
+                MoveDefinition move = keys[i];
+                int remaining = _cooldowns[move] - 1;
+                if (remaining <= 0) _cooldowns.Remove(move);
+                else _cooldowns[move] = remaining;
+            }
+        }
     }
 
     // =====================================================================
@@ -312,115 +350,7 @@ namespace Rpg.Combat
     }
 
     // =====================================================================
-    // 4. OGGETTI
-    // =====================================================================
-
-    public enum ItemKind
-    {
-        Cura,
-        Danno
-    }
-
-    public enum ItemScope
-    {
-        BersaglioSingolo,
-        TuttiINemici
-    }
-
-    /// <summary>Un oggetto: cosa fa, quanto e a chi si applica.</summary>
-    public sealed class ItemDefinition
-    {
-        public string Name { get; private set; }
-        public ItemKind Kind { get; private set; }
-        public ItemScope Scope { get; private set; }
-        public int Amount { get; private set; }
-
-        public ItemDefinition(string name, ItemKind kind, int amount, ItemScope scope = ItemScope.BersaglioSingolo)
-        {
-            Name = name ?? string.Empty;
-            Kind = kind;
-            Scope = scope;
-            Amount = amount < 0 ? 0 : amount;
-        }
-
-        public bool IsHealing { get { return Kind == ItemKind.Cura; } }
-        public bool HitsAllEnemies { get { return Scope == ItemScope.TuttiINemici; } }
-    }
-
-    /// <summary>Un oggetto con la quantita' rimasta.</summary>
-    public sealed class ItemStack
-    {
-        public ItemDefinition Item { get; private set; }
-        public int Count { get; private set; }
-
-        public ItemStack(ItemDefinition item)
-        {
-            Item = item;
-        }
-
-        public void Add(int count)
-        {
-            if (count > 0) Count += count;
-        }
-
-        public bool Take(int count)
-        {
-            if (count < 1 || Count < count) return false;
-            Count -= count;
-            return true;
-        }
-    }
-
-    /// <summary>Inventario: quanti esemplari restano di ogni oggetto.</summary>
-    public sealed class Inventory
-    {
-        private readonly List<ItemStack> _items = new List<ItemStack>();
-
-        public IReadOnlyList<ItemStack> Items { get { return _items; } }
-
-        public void Add(ItemDefinition item, int count = 1)
-        {
-            if (item == null || count < 1) return;
-
-            ItemStack stack = Find(item);
-            if (stack == null)
-            {
-                stack = new ItemStack(item);
-                _items.Add(stack);
-            }
-
-            stack.Add(count);
-        }
-
-        public int Count(ItemDefinition item)
-        {
-            ItemStack stack = Find(item);
-            return stack != null ? stack.Count : 0;
-        }
-
-        /// <summary>Scala una dose. False se l'oggetto non c'e' o e' finito.</summary>
-        public bool Consume(ItemDefinition item, int count = 1)
-        {
-            ItemStack stack = Find(item);
-            if (stack == null || !stack.Take(count)) return false;
-
-            if (stack.Count == 0) _items.Remove(stack);
-            return true;
-        }
-
-        private ItemStack Find(ItemDefinition item)
-        {
-            if (item == null) return null;
-
-            for (int i = 0; i < _items.Count; i++)
-                if (_items[i].Item == item) return _items[i];
-
-            return null;
-        }
-    }
-
-    // =====================================================================
-    // 5. AZIONI (Command)
+    // 4. AZIONI (Command)
     // =====================================================================
 
     /// <summary>
@@ -467,7 +397,7 @@ namespace Rpg.Combat
 
         public static int Compute(int attack, int movePower, int level, int defense, Random rng, out bool critical, float bonusCriticalChance = 0f)
         {
-            float raw = (attack * movePower * (2f * level / 5f + 2f)) / (50f * defense);
+            float raw = ((attack * movePower * ((2f * level / 5f) + 2f)) / (23f * defense)) + 2;
 
             critical = rng != null && rng.NextDouble() < CriticalChance + bonusCriticalChance;
             if (critical) raw *= CriticalMultiplier;
@@ -491,9 +421,18 @@ namespace Rpg.Combat
             Move = move;
         }
 
+        /// <summary>La mossa agisce sulla squadra dell'attore invece che sugli avversari.</summary>
+        private bool IsAllyTarget
+        {
+            get { return Move != null && Move.TargetTeam == MoveTargetTeam.Ally; }
+        }
+
         public bool CanExecute(Combatant actor, BattleContext context)
         {
-            return actor.IsAlive && Target != null && Target.IsAlive && Target.Team != actor.Team;
+            if (actor == null || !actor.IsAlive || Target == null || !Target.IsAlive) return false;
+            if (Move != null && !actor.IsMoveReady(Move)) return false;
+
+            return IsAllyTarget ? Target.Team == actor.Team : Target.Team != actor.Team;
         }
 
         public ActionResult Execute(Combatant actor, BattleContext context)
@@ -502,10 +441,12 @@ namespace Rpg.Combat
 
             ActionResult result = ActionResult.Ok();
 
-            if (Move != null && Move.Power > 0)
+            if (Move != null && Move.Power > 0 && !IsAllyTarget)
             {
                 bool critical;
-                float bonusCriticalChance = Move.Effect == MoveEffect.CriticalChanceBonus ? Move.EffectAmount : 0f;
+                float bonusCriticalChance = Move.Effect == MoveEffect.CriticalChanceBonus
+                    ? DamageFormula.CriticalChance * Move.EffectPercent / 100f
+                    : 0f;
                 int damage = DamageFormula.Compute(actor.Attack, Move.Power, actor.Level, Target.Defense, context.Rng, out critical, bonusCriticalChance);
 
                 Target.ApplyDamage(damage);
@@ -516,84 +457,102 @@ namespace Rpg.Combat
             }
 
             if (Move != null) ApplyMoveEffect(actor, context, result);
+            actor.StartMoveCooldown(Move);
             return result;
         }
 
         private void ApplyMoveEffect(Combatant actor, BattleContext context, ActionResult result)
         {
+            List<Combatant> targets = ResolveTargets(actor, context);
+
             switch (Move.Effect)
             {
                 case MoveEffect.LowerDefense:
-                    ApplyStatEffect(actor, Target, StatType.Defense, "DEF", result);
+                    ApplyStatEffect(actor, targets, StatType.Defense, "DEF", result);
                     return;
 
                 case MoveEffect.LowerAttack:
-                    ApplyStatEffect(actor, Target, StatType.Attack, "ATK", result);
+                    ApplyStatEffect(actor, targets, StatType.Attack, "ATK", result);
                     return;
 
                 case MoveEffect.PartySpeedUp:
-                    ApplyPartyStatEffect(actor, context, StatType.Speed, "SPD", result);
+                    ApplyStatEffect(actor, targets, StatType.Speed, "SPD", result);
                     return;
 
                 case MoveEffect.PartyDefenseUp:
-                    ApplyPartyStatEffect(actor, context, StatType.Defense, "DEF", result);
+                    ApplyStatEffect(actor, targets, StatType.Defense, "DEF", result);
                     return;
 
                 case MoveEffect.PartyAttackUp:
-                    ApplyPartyStatEffect(actor, context, StatType.Attack, "ATK", result);
+                    ApplyStatEffect(actor, targets, StatType.Attack, "ATK", result);
                     return;
 
                 case MoveEffect.PartyHeal:
-                    ApplyPartyHeal(actor, context, result);
+                    ApplyHeal(actor, targets, result);
                     return;
             }
         }
 
-        private void ApplyStatEffect(Combatant actor, Combatant target, StatType stat, string label, ActionResult result)
+        /// <summary>Bersagli vivi: tutto il team scelto, oppure il solo Target.</summary>
+        private List<Combatant> ResolveTargets(Combatant actor, BattleContext context)
         {
-            if (!target.IsAlive) return;
+            if (Move.TargetScope == MoveTargetScope.WholeTeam)
+                return IsAllyTarget ? context.AliveAlliesOf(actor) : context.AliveEnemiesOf(actor);
 
-            target.AddEffect(CreateStatEffect(stat, label));
-            result.Messages.Add(string.Format("{0} uses {1}: {2} {3} for {4} turns.",
-                actor.Name, Move.Name, target.Name, FormatPercent(Move.EffectAmount), Move.EffectTurns));
+            List<Combatant> single = new List<Combatant>();
+            if (Target != null && Target.IsAlive) single.Add(Target);
+            return single;
         }
 
-        private void ApplyPartyStatEffect(Combatant actor, BattleContext context, StatType stat, string label, ActionResult result)
+        private void ApplyStatEffect(Combatant actor, List<Combatant> targets, StatType stat, string label, ActionResult result)
         {
-            List<Combatant> allies = context.AliveAlliesOf(actor);
-            for (int i = 0; i < allies.Count; i++)
-                allies[i].AddEffect(CreateStatEffect(stat, label));
+            int applied = 0;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                if (!targets[i].IsAlive) continue;
+                targets[i].AddEffect(CreateStatEffect(stat, label));
+                applied++;
+            }
 
-            result.Messages.Add(string.Format("{0} uses {1}: party {2} {3} for {4} turns.",
-                actor.Name, Move.Name, label, FormatPercent(Move.EffectAmount), Move.EffectTurns));
+            if (applied == 0) return;
+
+            result.Messages.Add(string.Format("{0} uses {1}: {2} {3} {4} for {5} turns.",
+                actor.Name, Move.Name, TargetGroupName(targets), label, FormatPercent(Move.EffectPercent), Move.EffectTurns));
+        }
+
+        private string TargetGroupName(List<Combatant> targets)
+        {
+            if (targets.Count == 1) return targets[0].Name;
+            return targets.Count + (IsAllyTarget ? " allies" : " enemies");
         }
 
         private StatusEffect CreateStatEffect(StatType stat, string label)
         {
             // Il tick avviene all'inizio del turno: +1 fa durare l'effetto per i turni richiesti.
-            StatusEffect effect = new StatusEffect(label + " " + FormatPercent(Move.EffectAmount), Move.EffectTurns + 1);
-            effect.Add(stat, 0, Move.EffectAmount);
+            StatusEffect effect = new StatusEffect(label + " " + FormatPercent(Move.EffectPercent), Move.EffectTurns + 1);
+            effect.Add(stat, 0, Move.EffectPercent / 100f);
             return effect;
         }
 
-        private void ApplyPartyHeal(Combatant actor, BattleContext context, ActionResult result)
+        private void ApplyHeal(Combatant actor, List<Combatant> targets, ActionResult result)
         {
-            List<Combatant> allies = context.AliveAlliesOf(actor);
-            result.Messages.Add(string.Format("{0} uses {1}: party recovers {2}% HP.",
-                actor.Name, Move.Name, (int)Math.Round(Move.EffectAmount * 100f)));
+            float ratio = Move.EffectPercent / 100f;
+            result.Messages.Add(string.Format("{0} uses {1}: {2}% HP restored.",
+                actor.Name, Move.Name, Move.EffectPercent));
 
-            for (int i = 0; i < allies.Count; i++)
+            for (int i = 0; i < targets.Count; i++)
             {
-                Combatant ally = allies[i];
-                int before = ally.Hp;
-                ally.Heal((int)Math.Round(ally.MaxHp * Move.EffectAmount));
-                result.Messages.Add(string.Format("{0} recovers {1} HP.", ally.Name, ally.Hp - before));
+                Combatant target = targets[i];
+                if (!target.IsAlive) continue;
+
+                int before = target.Hp;
+                target.Heal((int)Math.Round(target.MaxHp * ratio));
+                result.Messages.Add(string.Format("{0} recovers {1} HP.", target.Name, target.Hp - before));
             }
         }
 
-        private static string FormatPercent(float value)
+        private static string FormatPercent(int percent)
         {
-            int percent = (int)Math.Round(value * 100f);
             return (percent > 0 ? "+" : "") + percent + "%";
         }
     }
@@ -646,67 +605,6 @@ namespace Rpg.Combat
         }
     }
 
-    /// <summary>Usa un oggetto dell'inventario su uno o piu' bersagli.</summary>
-    public sealed class UseItemAction : IBattleAction
-    {
-        private readonly ItemDefinition _item;
-        private readonly Inventory _inventory;
-        private readonly List<Combatant> _targets = new List<Combatant>();
-
-        public string Name { get { return _item != null ? _item.Name : "Oggetto"; } }
-
-        public UseItemAction(ItemDefinition item, Inventory inventory, IEnumerable<Combatant> targets)
-        {
-            _item = item;
-            _inventory = inventory;
-            if (targets != null) _targets.AddRange(targets);
-        }
-
-        public bool CanExecute(Combatant actor, BattleContext context)
-        {
-            if (actor == null || !actor.IsAlive || _item == null) return false;
-            if (_inventory == null || _inventory.Count(_item) == 0) return false;
-            if (_targets.Count == 0) return false;
-
-            for (int i = 0; i < _targets.Count; i++)
-            {
-                Combatant target = _targets[i];
-                if (target == null || !target.IsAlive) return false;
-                if (_item.IsHealing ? target.Team != actor.Team : target.Team == actor.Team) return false;
-            }
-
-            return true;
-        }
-
-        public ActionResult Execute(Combatant actor, BattleContext context)
-        {
-            if (!CanExecute(actor, context)) return ActionResult.Fail("Oggetto non utilizzabile.");
-
-            _inventory.Consume(_item);
-
-            List<string> messages = new List<string>();
-            for (int i = 0; i < _targets.Count; i++)
-                messages.Add(Apply(actor, _targets[i]));
-
-            return ActionResult.Ok(messages.ToArray());
-        }
-
-        private string Apply(Combatant actor, Combatant target)
-        {
-            if (_item.IsHealing)
-            {
-                int healed = Math.Max(0, Math.Min(_item.Amount, target.MaxHp - target.Hp));
-                target.Heal(_item.Amount);
-                return string.Format("{0} usa {1} su {2}: +{3} HP.", actor.Name, _item.Name, target.Name, healed);
-            }
-
-            target.ApplyDamage(_item.Amount);
-            string message = string.Format("{0} usa {1} su {2}: {3} danni.", actor.Name, _item.Name, target.Name, _item.Amount);
-            if (!target.IsAlive) message += " " + target.Name + " e' stato sconfitto.";
-            return message;
-        }
-    }
-
     /// <summary>Passa il turno senza conseguenze: usato dall'AI quando non ha bersagli.</summary>
     public sealed class WaitAction : IBattleAction
     {
@@ -724,7 +622,7 @@ namespace Rpg.Combat
     }
 
     // =====================================================================
-    // 6. ORDINE DEI TURNI
+    // 5. ORDINE DEI TURNI
     // =====================================================================
 
     /// <summary>
@@ -942,7 +840,7 @@ namespace Rpg.Combat
     }
 
     // =====================================================================
-    // 7. MOTORE
+    // 6. MOTORE
     // =====================================================================
 
     public enum BattlePhase
@@ -1026,6 +924,7 @@ namespace Rpg.Combat
 
             CurrentActor = actor;
             actor.TickEffects();
+            actor.TickCooldowns();
             if (TurnStarted != null) TurnStarted(actor);
         }
 
@@ -1050,7 +949,7 @@ namespace Rpg.Combat
     }
 
     // =====================================================================
-    // 8. CHI DECIDE LA MOSSA (player o AI) E LOOP DI GIOCO
+    // 7. CHI DECIDE LA MOSSA (player o AI) E LOOP DI GIOCO
     // =====================================================================
 
     /// <summary>
@@ -1101,13 +1000,23 @@ namespace Rpg.Combat
             if (actor.HpRatio < _healBelowHpRatio && context.Rng.NextDouble() < _healChance)
                 return Task.FromResult<IBattleAction>(new HealAction(actor, _healAmount));
 
-            List<Combatant> targets = context.AliveEnemiesOf(actor);
-            if (targets.Count == 0)
-                return Task.FromResult<IBattleAction>(new WaitAction());
+            List<MoveDefinition> ready = new List<MoveDefinition>();
+            for (int i = 0; i < actor.Moves.Count; i++)
+            {
+                MoveDefinition candidate = actor.Moves[i];
+                if (actor.IsMoveReady(candidate)) ready.Add(candidate);
+            }
+
+            if (ready.Count == 0) return Task.FromResult<IBattleAction>(new WaitAction());
+
+            MoveDefinition move = ready[context.Rng.Next(ready.Count)];
+            List<Combatant> targets = move.TargetTeam == MoveTargetTeam.Ally
+                ? context.AliveAlliesOf(actor)
+                : context.AliveEnemiesOf(actor);
+
+            if (targets.Count == 0) return Task.FromResult<IBattleAction>(new WaitAction());
 
             Combatant target = targets[context.Rng.Next(targets.Count)];
-            IReadOnlyList<MoveDefinition> moves = actor.Moves;
-            MoveDefinition move = moves.Count > 0 ? moves[context.Rng.Next(moves.Count)] : null;
             return Task.FromResult<IBattleAction>(new AttackAction(target, move));
         }
     }

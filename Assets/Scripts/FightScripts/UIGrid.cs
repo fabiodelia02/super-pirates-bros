@@ -235,10 +235,24 @@ namespace Rpg.Combat
             IReadOnlyList<MoveDefinition> moves = actor.Moves;
             for (int m = 0; m < moves.Count; m++)
             {
+                MoveDefinition move = moves[m];
+                List<Combatant> targets = move.TargetTeam == MoveTargetTeam.Ally
+                    ? context.AliveAlliesOf(actor)
+                    : enemies;
+
                 List<MenuCell> cells = new List<MenuCell>();
-                for (int i = 0; i < enemies.Count; i++)
-                    cells.Add(new MenuCell(enemies[i].Name, new AttackAction(enemies[i], moves[m])));
-                grid.AddRow(moves[m].Name, cells);
+                if (move.TargetScope == MoveTargetScope.WholeTeam)
+                {
+                    if (targets.Count > 0)
+                        cells.Add(new MenuCell("Tutti", new AttackAction(targets[0], move)));
+                }
+                else
+                {
+                    for (int i = 0; i < targets.Count; i++)
+                        cells.Add(new MenuCell(targets[i].Name, new AttackAction(targets[i], move)));
+                }
+
+                grid.AddRow(move.Name, cells);
             }
 
             if (healAmount > 0)
