@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: "Assets/Scenes/MainMen\xF9.unity"
+    guid: b02e988baec68f448aa17a2bb9443a38
+  - enabled: 1
     path: Assets/Scenes/WorldMap.unity
     guid: eb8b6d87851a02047b1cb255d2a71690
   - enabled: 1

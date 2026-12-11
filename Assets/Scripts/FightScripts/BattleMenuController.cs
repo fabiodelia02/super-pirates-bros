@@ -30,6 +30,7 @@ namespace Rpg.Combat
         [Header("Battaglia")]
         [SerializeField] private BattleRunner runner;
         [SerializeField] private BattleMessageManager messageView;
+        [SerializeField] private BattleSfx sfx;
 
         [Header("Pannello")]
         [SerializeField] private GameObject menuRoot;
@@ -199,6 +200,7 @@ namespace Rpg.Combat
             else if (direction == MenuDirection.Down) _index = (_index + 1) % count;
             else return;
 
+            if (count > 1) PlayCursor();
             Refresh();
         }
 
@@ -223,10 +225,12 @@ namespace Rpg.Combat
         {
             if (_index == DefendRow)
             {
+                PlayFinal();
                 Submit(new DefendAction());
                 return;
             }
 
+            PlayConfirm();
             _actionRow = _index;
             OpenMoves();
         }
@@ -242,6 +246,7 @@ namespace Rpg.Combat
                 return;
             }
 
+            PlayConfirm();
             _selectedMove = move;
             OpenTargets();
         }
@@ -250,18 +255,44 @@ namespace Rpg.Combat
         {
             if (_index < 0 || _index >= _targets.Count || _selectedMove == null) return;
 
+            PlayFinal();
             Submit(new AttackAction(_targets[_index], _selectedMove));
+        }
+
+        private void PlayCursor()
+        {
+            if (sfx != null) sfx.PlayCursor();
+        }
+
+        private void PlayConfirm()
+        {
+            if (sfx != null) sfx.PlayConfirm();
+        }
+
+        private void PlayFinal()
+        {
+            if (sfx != null) sfx.PlayFinal();
+        }
+
+        private void PlayBack()
+        {
+            if (sfx != null) sfx.PlayBack();
         }
 
         private void Back()
         {
             if (_stage == MenuStage.Targets)
             {
+                PlayBack();
                 OpenMoves();
                 return;
             }
 
-            if (_stage == MenuStage.Moves) BackToActions();
+            if (_stage == MenuStage.Moves)
+            {
+                PlayBack();
+                BackToActions();
+            }
         }
 
         private void BackToActions()
