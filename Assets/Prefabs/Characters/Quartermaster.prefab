@@ -81,7 +81,7 @@ MonoBehaviour:
     Speed: 1
   level: 1
   moves:
-  - Name: Spintone
+  - Name: Gunshot
     Power: 60
     TargetTeam: 0
     TargetScope: 0
@@ -89,7 +89,7 @@ MonoBehaviour:
     EffectPercent: 100
     EffectTurns: 1
     Cooldown: 0
-  - Name: Insulto
+  - Name: Slash
     Power: 55
     TargetTeam: 0
     TargetScope: 0
@@ -97,7 +97,7 @@ MonoBehaviour:
     EffectPercent: -30
     EffectTurns: 3
     Cooldown: 3
-  - Name: Barricata
+  - Name: 'Sea shanty '
     Power: 0
     TargetTeam: 1
     TargetScope: 1
