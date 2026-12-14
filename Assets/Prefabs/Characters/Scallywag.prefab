@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 5790198555375888059}
   - component: {fileID: 7656316885336395116}
   - component: {fileID: 7622245505566087514}
+  - component: {fileID: 1275380011223344553}
   m_Layer: 0
   m_Name: Scallywag
   m_TagString: Untagged
@@ -31,7 +32,7 @@ Transform:
   m_LocalScale: {x: 0.5, y: 0.5, z: 0.5}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 5125980083182717823}
+  - {fileID: 1259262051650243223}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0.131, y: 1.088, z: -1.165}
 --- !u!65 &7656316885336395116
@@ -105,7 +106,24 @@ MonoBehaviour:
     EffectPercent: 25
     EffectTurns: 3
     Cooldown: 3
---- !u!1001 &4659425470614875284
+--- !u!114 &1275380011223344553
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 143111148325595706}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5d3f7c9e1b2486f8c4a2d6e9b7f0c13, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Rpg.Combat.CharacterAnimator
+  animator: {fileID: 0}
+  idleClip: {fileID: 0}
+  move1Clip: {fileID: 0}
+  move2Clip: {fileID: 0}
+  move3Clip: {fileID: 0}
+--- !u!1001 &1653794506795085180
 PrefabInstance:
   m_ObjectHideFlags: 0
   serializedVersion: 2
@@ -160,40 +178,10 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e11e677b3b5b5c4b96f25c7f8c08180, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 7400515138577215298}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 9e11e677b3b5b5c4b96f25c7f8c08180, type: 3}
---- !u!4 &5125980083182717823 stripped
+--- !u!4 &1259262051650243223 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 9e11e677b3b5b5c4b96f25c7f8c08180, type: 3}
-  m_PrefabInstance: {fileID: 4659425470614875284}
+  m_PrefabInstance: {fileID: 1653794506795085180}
   m_PrefabAsset: {fileID: 0}
---- !u!1 &5505917822513254853 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 9e11e677b3b5b5c4b96f25c7f8c08180, type: 3}
-  m_PrefabInstance: {fileID: 4659425470614875284}
-  m_PrefabAsset: {fileID: 0}
---- !u!95 &7400515138577215298
-Animator:
-  serializedVersion: 7
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 5505917822513254853}
-  m_Enabled: 1
-  m_Avatar: {fileID: 0}
-  m_Controller: {fileID: 9100000, guid: 38621bbb5f9c4d346bc3e8d636417619, type: 2}
-  m_CullingMode: 0
-  m_UpdateMode: 0
-  m_ApplyRootMotion: 0
-  m_LinearVelocityBlending: 0
-  m_StabilizeFeet: 0
-  m_AnimatePhysics: 0
-  m_WarningMessage: 
-  m_HasTransformHierarchy: 1
-  m_AllowConstantClipSamplingOptimization: 1
-  m_KeepAnimatorStateOnDisable: 0
-  m_WriteDefaultValuesOnDisable: 0

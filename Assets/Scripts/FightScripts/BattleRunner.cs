@@ -66,6 +66,8 @@ namespace Rpg.Combat
         public event Action<Combatant> TurnChanged;
         public event Action<Team?> BattleFinished;
 
+        private readonly Dictionary<Combatant, CharacterAnimator> _animators = new Dictionary<Combatant, CharacterAnimator>();
+
         private TaskCompletionSource<IBattleAction> _pendingPlayerAction;
 
         private void Start()
@@ -125,7 +127,12 @@ namespace Rpg.Combat
                 : new SpeedOrderScheduler();
 
             Battle = new BattleSystem(context, scheduler);
-            Battle.TurnStarted += actor => { if (TurnChanged != null) TurnChanged(actor); };
+            Battle.TurnStarted += actor =>
+            {
+                PlayIdle(actor);
+                if (TurnChanged != null) TurnChanged(actor);
+            };
+            Battle.ActionResolved += OnActionResolved;
             Battle.BattleEnded += winner => { if (BattleFinished != null) BattleFinished(winner); };
 
             ITurnController playerController = new PlayerTurnController(RequestPlayerActionAsync);
@@ -137,6 +144,8 @@ namespace Rpg.Combat
 
         private List<Combatant> BuildCombatants()
         {
+            _animators.Clear();
+
             if (buildFromSceneCubes)
             {
                 List<Combatant> fromScene = BuildFromScene();
@@ -148,7 +157,7 @@ namespace Rpg.Combat
         }
 
         /// <summary>Un Combatant per ogni cubo con PlayerBehavior, ordinati per Id (p0, p1, p2, e0).</summary>
-        private static List<Combatant> BuildFromScene()
+        private List<Combatant> BuildFromScene()
         {
             PlayerBehavior[] found = FindObjectsByType<PlayerBehavior>();
             List<PlayerBehavior> cubes = new List<PlayerBehavior>(found);
@@ -172,6 +181,9 @@ namespace Rpg.Combat
 
                 DefeatFade fade = cube.GetComponent<DefeatFade>();
                 if (fade != null) fade.Bind(combatant);
+
+                CharacterAnimator characterAnimator = cube.GetComponent<CharacterAnimator>();
+                if (characterAnimator != null) _animators[combatant] = characterAnimator;
             }
 
             return combatants;
@@ -187,6 +199,34 @@ namespace Rpg.Combat
         private static int CompareById(PlayerBehavior a, PlayerBehavior b)
         {
             return string.CompareOrdinal(a.Id, b.Id);
+        }
+
+        private void PlayIdle(Combatant actor)
+        {
+            if (actor == null) return;
+
+            CharacterAnimator animator;
+            if (_animators.TryGetValue(actor, out animator) && animator != null) animator.PlayIdle();
+        }
+
+        private void OnActionResolved(Combatant actor, IBattleAction action, ActionResult result)
+        {
+            if (actor == null) return;
+
+            AttackAction attack = action as AttackAction;
+            if (attack == null || attack.Move == null) return;
+
+            CharacterAnimator animator;
+            if (!_animators.TryGetValue(actor, out animator) || animator == null) return;
+
+            animator.PlayMove(MoveIndex(actor, attack.Move));
+        }
+
+        private static int MoveIndex(Combatant actor, MoveDefinition move)
+        {
+            for (int i = 0; i < actor.Moves.Count; i++)
+                if (actor.Moves[i] == move) return i;
+            return -1;
         }
 
         private List<Combatant> BuildFromLists()

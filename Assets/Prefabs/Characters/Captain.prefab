@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 8803377371786656040}
   - component: {fileID: 6005128056888311106}
   - component: {fileID: 1191608479114255833}
+  - component: {fileID: 1275380011223344551}
   m_Layer: 0
   m_Name: Captain
   m_TagString: Untagged
@@ -197,3 +198,20 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &1275380011223344551
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4266226378199771158}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a5d3f7c9e1b2486f8c4a2d6e9b7f0c13, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Rpg.Combat.CharacterAnimator
+  animator: {fileID: 4356467333757436915}
+  idleClip: {fileID: 0}
+  move1Clip: {fileID: 0}
+  move2Clip: {fileID: 0}
+  move3Clip: {fileID: 0}
