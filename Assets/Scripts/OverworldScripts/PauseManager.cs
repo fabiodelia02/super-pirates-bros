@@ -2,10 +2,14 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 
+[DefaultExecutionOrder(-100)]
 public class PauseManager : MonoBehaviour
 {
     public static bool isPaused = false;
     public static float sceneLoadDelay = 0.3f;
+
+    /// <summary>Vero nel frame in cui il menu di pausa apre, chiude o e' aperto: gli altri menu ignorano l'input.</summary>
+    public static bool BlockInputThisFrame { get; private set; }
 
     public GameObject pauseWindow;
     public Image[] menuButtons;
@@ -20,14 +24,18 @@ public class PauseManager : MonoBehaviour
     {
         isPaused = false;
         Time.timeScale = 1;
+        AudioListener.pause = false;
         pauseWindow.SetActive(false);
         sceneLoadDelay = delayBeforeSceneLoad; // passa il valore impostato nell'Inspector
     }
 
     void Update()
     {
+        BlockInputThisFrame = isPaused;
+
         if (Input.GetKeyDown(KeyCode.Escape))
         {
+            BlockInputThisFrame = true;
             if (!isPaused)
             {
                 OpenPause();
@@ -74,6 +82,7 @@ public class PauseManager : MonoBehaviour
         isPaused = true;
         menuIndex = 0;
         Time.timeScale = 0;
+        AudioListener.pause = true;
         pauseWindow.SetActive(true);
         UpdateVisuals();
     }
@@ -82,6 +91,7 @@ public class PauseManager : MonoBehaviour
     {
         isPaused = false;
         Time.timeScale = 1;
+        AudioListener.pause = false;
         pauseWindow.SetActive(false);
     }
 

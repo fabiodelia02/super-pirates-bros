@@ -241,7 +241,11 @@ namespace Rpg.Combat
                     : enemies;
 
                 List<MenuCell> cells = new List<MenuCell>();
-                if (move.TargetScope == MoveTargetScope.WholeTeam)
+                if (move.TargetScope == MoveTargetScope.Self)
+                {
+                    cells.Add(new MenuCell(actor.Name, new AttackAction(actor, move)));
+                }
+                else if (move.TargetScope == MoveTargetScope.WholeTeam)
                 {
                     if (targets.Count > 0)
                         cells.Add(new MenuCell("All", new AttackAction(targets[0], move)));

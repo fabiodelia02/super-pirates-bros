@@ -38,7 +38,9 @@ namespace Rpg.Combat
         PartyHeal,
         PartySpeedDown,
         PartyAttackDown,
-        PartyDefenseDown
+        PartyDefenseDown,
+        SpeedDown,
+        AttackUp
     }
 
     /// <summary>Squadra su cui la mossa applica danno ed effetti.</summary>
@@ -52,7 +54,8 @@ namespace Rpg.Combat
     public enum MoveTargetScope
     {
         SingleTarget,
-        WholeTeam
+        WholeTeam,
+        Self
     }
 
     /// <summary>Una mossa: nome, potenza, bersagli, effetto e cooldown usati dal menu e dall'AttackAction.</summary>
@@ -65,7 +68,7 @@ namespace Rpg.Combat
         [Tooltip("Squadra bersagliata: Enemy = avversari, Ally = la tua squadra (per i buff).")]
         public MoveTargetTeam TargetTeam = MoveTargetTeam.Enemy;
 
-        [Tooltip("SingleTarget = un solo bersaglio scelto. WholeTeam = tutto il team scelto.")]
+        [Tooltip("SingleTarget = un solo bersaglio scelto. WholeTeam = tutto il team scelto. Self = solo chi usa la mossa.")]
         public MoveTargetScope TargetScope = MoveTargetScope.SingleTarget;
 
         public MoveEffect Effect = MoveEffect.None;

@@ -70,12 +70,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerBehavior
   id: e0
-  displayName: EnemyPIrate1
+  displayName: Shark Captain
   team: 1
-  maxHp: 150
-  attack: 30
-  defense: 20
-  speed: 50
+  maxHp: 50
+  attack: 43
+  defense: 42
+  speed: 19
   growth:
     MaxHp: 0
     Attack: 0
@@ -83,22 +83,26 @@ MonoBehaviour:
     Speed: 0
   level: 1
   moves:
-  - Name: Slap
-    Power: 35
-    TargetTeam: 0
-    TargetScope: 0
-    Effect: 0
-    EffectPercent: 0
-    EffectTurns: 3
-    Cooldown: 0
-  - Name: Bottle Smash
+  - Name: Big Jaws
     Power: 50
     TargetTeam: 0
     TargetScope: 0
-    Effect: 0
-    EffectPercent: 0
-    EffectTurns: 3
+    Effect: 11
+    EffectPercent: -30
+    EffectChance: 35
+    EffectTurns: 100
     Cooldown: 0
+    Sfx: {fileID: 0}
+  - Name: Bloodlust
+    Power: 0
+    TargetTeam: 1
+    TargetScope: 2
+    Effect: 12
+    EffectPercent: 40
+    EffectChance: 100
+    EffectTurns: 2
+    Cooldown: 2
+    Sfx: {fileID: 0}
 --- !u!114 &8528121211204163480
 MonoBehaviour:
   m_ObjectHideFlags: 0

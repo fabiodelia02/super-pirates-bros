@@ -70,12 +70,12 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerBehavior
   id: e0
-  displayName: EnemyPIrate1
+  displayName: Corspetain
   team: 1
-  maxHp: 150
-  attack: 30
-  defense: 20
-  speed: 50
+  maxHp: 51
+  attack: 50
+  defense: 15
+  speed: 43
   growth:
     MaxHp: 0
     Attack: 0
@@ -83,22 +83,26 @@ MonoBehaviour:
     Speed: 0
   level: 1
   moves:
-  - Name: Slap
-    Power: 35
+  - Name: Bite
+    Power: 70
     TargetTeam: 0
     TargetScope: 0
     Effect: 0
     EffectPercent: 0
-    EffectTurns: 3
+    EffectChance: 100
+    EffectTurns: 0
     Cooldown: 0
-  - Name: Bottle Smash
-    Power: 50
-    TargetTeam: 0
-    TargetScope: 0
-    Effect: 0
-    EffectPercent: 0
-    EffectTurns: 3
-    Cooldown: 0
+    Sfx: {fileID: 0}
+  - Name: Insatiable
+    Power: 0
+    TargetTeam: 1
+    TargetScope: 2
+    Effect: 7
+    EffectPercent: 30
+    EffectChance: 100
+    EffectTurns: 0
+    Cooldown: 1
+    Sfx: {fileID: 0}
 --- !u!114 &5703592085272752143
 MonoBehaviour:
   m_ObjectHideFlags: 0
