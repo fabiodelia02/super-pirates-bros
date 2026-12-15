@@ -17,10 +17,17 @@ public class Player : MonoBehaviour
     static bool[] levelsCompleted = new bool[4];
 
     public RectTransform transitionPanel;
-    float transitionSpeed = 2000;
+    public float transitionSpeed = 2000;
+
+    Quaternion rightRotation;
+    Quaternion leftRotation;
 
     void Start()
     {
+        // salva la rotazione attuale (verso destra) e calcola quella girata di 180°
+        rightRotation = transform.rotation;
+        leftRotation = Quaternion.AngleAxis(180, Vector3.up) * rightRotation;
+
         waypoints[0] = transform.position;
         waypoints[1] = GetLevelPosition("Level1");
         waypoints[2] = GetLevelPosition("Level2");
@@ -53,7 +60,7 @@ public class Player : MonoBehaviour
 
     Vector3 GetLevelPosition(string levelTag)
     {
-        GameObject levelObj = GameObject.Find(levelTag); //trova il livello in cui entrare per tag
+        GameObject levelObj = GameObject.Find(levelTag); // trova il livello in cui entrare per tag
         if (levelObj != null)
         {
             return new Vector3(levelObj.transform.position.x, transform.position.y, levelObj.transform.position.z);
@@ -67,19 +74,21 @@ public class Player : MonoBehaviour
 
         if (!isMoving)
         {
-            // Avanza solo se il livello e' completato
+            // avanza solo se il livello è completato
             if (Input.GetKeyDown(KeyCode.D) && currentWaypoint < waypoints.Length - 1
                 && (currentWaypoint == 0 || levelsCompleted[currentWaypoint]))
             {
                 currentWaypoint++;
                 targetPosition = waypoints[currentWaypoint];
                 isMoving = true;
+                transform.rotation = rightRotation; // gira la nave destra
             }
             else if (Input.GetKeyDown(KeyCode.A) && currentWaypoint > 0)
             {
                 currentWaypoint--;
                 targetPosition = waypoints[currentWaypoint];
                 isMoving = true;
+                transform.rotation = leftRotation; // gira la nave verso sinistra
             }
         }
 
@@ -116,6 +125,12 @@ public class Player : MonoBehaviour
                 yield return null;
             }
             transitionPanel.anchoredPosition = Vector2.zero;
+        }
+
+        // legge il ritardo deciso dal gamemanager
+        if (PauseManager.sceneLoadDelay > 0)
+        {
+            yield return new WaitForSeconds(PauseManager.sceneLoadDelay);
         }
 
         lastCompletedLevel = currentWaypoint; // waypoint 1..3 = FightScene1..3

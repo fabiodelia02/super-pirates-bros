@@ -329,6 +329,7 @@ MonoBehaviour:
   menuButtons:
   - {fileID: 924438895}
   - {fileID: 749935683}
+  delayBeforeSceneLoad: 0
 --- !u!4 &603755556
 Transform:
   m_ObjectHideFlags: 0
@@ -826,6 +827,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Player
   transitionPanel: {fileID: 1777950482}
+  transitionSpeed: 2000
 --- !u!54 &1089211105
 Rigidbody:
   m_ObjectHideFlags: 0

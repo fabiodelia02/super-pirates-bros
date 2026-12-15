@@ -5,9 +5,11 @@ using UnityEngine.SceneManagement;
 public class PauseManager : MonoBehaviour
 {
     public static bool isPaused = false;
+    public static float sceneLoadDelay = 0.3f;
 
     public GameObject pauseWindow;
     public Image[] menuButtons;
+    public float delayBeforeSceneLoad = 0.3f; 
 
     int menuIndex = 0;
 
@@ -19,6 +21,7 @@ public class PauseManager : MonoBehaviour
         isPaused = false;
         Time.timeScale = 1;
         pauseWindow.SetActive(false);
+        sceneLoadDelay = delayBeforeSceneLoad; // passa il valore impostato nell'Inspector
     }
 
     void Update()
