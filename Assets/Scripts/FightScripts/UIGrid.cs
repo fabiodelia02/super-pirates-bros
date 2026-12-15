@@ -244,7 +244,7 @@ namespace Rpg.Combat
                 if (move.TargetScope == MoveTargetScope.WholeTeam)
                 {
                     if (targets.Count > 0)
-                        cells.Add(new MenuCell("Tutti", new AttackAction(targets[0], move)));
+                        cells.Add(new MenuCell("All", new AttackAction(targets[0], move)));
                 }
                 else
                 {
@@ -261,10 +261,10 @@ namespace Rpg.Combat
                 List<MenuCell> heals = new List<MenuCell>();
                 for (int i = 0; i < allies.Count; i++)
                     heals.Add(new MenuCell(allies[i].Name, new HealAction(allies[i], healAmount)));
-                grid.AddRow("Cura", heals);
+                grid.AddRow("Heal", heals);
             }
 
-            grid.AddRow("Attendi", new MenuCell("Attendi", new WaitAction()));
+            grid.AddRow("Wait", new MenuCell("Wait", new WaitAction()));
             grid.SelectFirstEnabled();
             return grid;
         }

@@ -62,6 +62,7 @@ namespace Rpg.Combat
         private Image[] _frames;
         private Image[] _fills;
         private Color[] _fillColors;
+        private Text[] _powerTexts;
 
         private MenuStage _stage = MenuStage.Closed;
         private Combatant _actor;
@@ -72,6 +73,7 @@ namespace Rpg.Combat
         private Coroutine _openRoutine;
         private IBattleAction _pendingAction;
         private Combatant _pendingActor;
+        private TargetArrow _arrow;
 
         private int RowCapacity
         {
@@ -106,6 +108,7 @@ namespace Rpg.Combat
             if (messageView == null) Debug.LogWarning("[Menu] 'Message View' vuoto: i messaggi della battaglia non verranno mostrati.");
 
             CacheRows();
+            CreatePowerTexts();
             SetMenuVisible(false);
             SetContentVisible(false);
         }
@@ -125,6 +128,7 @@ namespace Rpg.Combat
         {
             StopOpening();
             RestoreFills();
+            if (_arrow != null) _arrow.Hide();
 
             if (messageView != null) messageView.DisplayFinished -= OnMessagesFinished;
             if (runner == null) return;
@@ -409,6 +413,7 @@ namespace Rpg.Combat
             _selectAllTargets = false;
             _targets.Clear();
             RestoreFills();
+            if (_arrow != null) _arrow.Hide();
             SetContentVisible(false);
         }
 
@@ -500,6 +505,9 @@ namespace Rpg.Combat
 
             if (rowTexts == null) return;
             for (int i = 0; i < rowTexts.Length; i++) SetActive(rowTexts[i], visible);
+
+            if (_powerTexts == null) return;
+            for (int i = 0; i < _powerTexts.Length; i++) SetActive(_powerTexts[i], visible);
         }
 
         private static void SetActive(Text text, bool visible)
@@ -558,29 +566,53 @@ namespace Rpg.Combat
             RefreshStats();
             RefreshMoveDescription();
             RefreshRows();
+            RefreshArrow();
+        }
+
+        private void RefreshArrow()
+        {
+            TargetArrow arrow = Arrow();
+            if (arrow == null) return;
+
+            if (_stage != MenuStage.Targets || _selectAllTargets || _index < 0 || _index >= _targets.Count)
+            {
+                arrow.Hide();
+                return;
+            }
+
+            arrow.Show(runner != null ? runner.BodyOf(_targets[_index]) : null);
+        }
+
+        private TargetArrow Arrow()
+        {
+            if (_arrow != null || runner == null) return _arrow;
+
+            _arrow = runner.GetComponent<TargetArrow>();
+            if (_arrow == null) _arrow = runner.gameObject.AddComponent<TargetArrow>();
+            return _arrow;
         }
 
         private string TurnTitle()
         {
-            if (_stage == MenuStage.Moves) return "Quale azione vuoi effettuare?";
-            if (_stage == MenuStage.Targets) return "Scegli il bersaglio";
+            if (_stage == MenuStage.Moves) return "Which action do you want to take?";
+            if (_stage == MenuStage.Targets) return "Choose the target";
 
-            return _actor != null ? "Turno di " + _actor.Name : string.Empty;
+            return _actor != null ? _actor.Name + "'s turn" : string.Empty;
         }
 
         private string HintLine()
         {
-            if (_stage == MenuStage.Moves) return "W/S mossa   Invio conferma   Esc indietro";
+            if (_stage == MenuStage.Moves) return "W/S move   Enter confirm   Esc back";
 
             if (_stage == MenuStage.Targets)
             {
-                if (!_selectAllTargets) return "W/S bersaglio   Invio conferma   Esc indietro";
+                if (!_selectAllTargets) return "W/S target   Enter confirm   Esc back";
 
                 bool allies = _selectedMove != null && _selectedMove.TargetTeam == MoveTargetTeam.Ally;
-                return (allies ? "Tutti gli alleati" : "Tutti i nemici") + "   Invio conferma   Esc indietro";
+                return (allies ? "All allies" : "All enemies") + "   Enter confirm   Esc back";
             }
 
-            return "W/S scegli   Invio conferma";
+            return "W/S choose   Enter confirm";
         }
 
         private string ActionLabel(int row)
@@ -598,10 +630,7 @@ namespace Rpg.Combat
                 MoveDefinition move = MoveAt(row);
                 if (move == null) return string.Empty;
 
-                int cooldown = _actor != null ? _actor.GetCooldown(move) : 0;
-                return cooldown > 0
-                    ? move.Name + " (" + move.Power + ") - CD " + cooldown
-                    : move.Name + " (" + move.Power + ")";
+                return move.Name;
             }
 
             return _targets[row].Name;
@@ -638,53 +667,129 @@ namespace Rpg.Combat
             if (_stage == MenuStage.Moves) move = MoveAt(_index);
             else if (_stage == MenuStage.Targets) move = _selectedMove;
 
-            moveEffectText.text = move != null ? DescribeMove(move) : string.Empty;
+            if (move == null)
+            {
+                moveEffectText.text = string.Empty;
+                return;
+            }
+
+            string effect = DescribeMove(move);
+            if (move.Cooldown <= 0)
+            {
+                moveEffectText.text = effect;
+                return;
+            }
+
+            int cooldown = _actor != null ? _actor.GetCooldown(move) : 0;
+            string cooldownLine = "Cooldown: " + cooldown;
+
+            moveEffectText.text = string.IsNullOrEmpty(effect)
+                ? cooldownLine
+                : effect + "\n\n" + cooldownLine;
         }
 
         private static string DescribeMove(MoveDefinition move)
         {
             if (move == null || move.Effect == MoveEffect.None || move.EffectPercent == 0) return string.Empty;
 
+            string text;
             if (move.Effect == MoveEffect.CriticalChanceBonus)
-                return "Critico +" + move.EffectPercent + "% in questo turno.";
-
-            if (move.Effect == MoveEffect.PartyHeal)
-                return string.Format("Cura {0}% degli HP massimi {1}.", move.EffectPercent, HealTarget(move));
-
-            string stat;
-            switch (move.Effect)
             {
-                case MoveEffect.LowerDefense:
-                case MoveEffect.PartyDefenseUp:
-                    stat = "DEF";
-                    break;
-                case MoveEffect.LowerAttack:
-                case MoveEffect.PartyAttackUp:
-                    stat = "ATK";
-                    break;
-                default:
-                    stat = "SPD";
-                    break;
+                text = "Crit chance +" + move.EffectPercent + "% this turn.";
+            }
+            else if (move.Effect == MoveEffect.PartyHeal)
+            {
+                text = string.Format("Heal {0}% of max HP {1}.", move.EffectPercent, HealTarget(move));
+            }
+            else
+            {
+                string stat;
+                switch (move.Effect)
+                {
+                    case MoveEffect.LowerDefense:
+                    case MoveEffect.PartyDefenseUp:
+                    case MoveEffect.PartyDefenseDown:
+                        stat = "DEF";
+                        break;
+                    case MoveEffect.LowerAttack:
+                    case MoveEffect.PartyAttackUp:
+                    case MoveEffect.PartyAttackDown:
+                        stat = "ATK";
+                        break;
+                    default:
+                        stat = "SPD";
+                        break;
+                }
+
+                string amount = (move.EffectPercent > 0 ? "+" : "") + move.EffectPercent + "%";
+                text = string.Format("{0} {1} {2} for {3} turns.", stat, amount, StatTarget(move), move.EffectTurns);
             }
 
-            string amount = (move.EffectPercent > 0 ? "+" : "") + move.EffectPercent + "%";
-            return string.Format("{0} {1} {2} per {3} turni.", stat, amount, StatTarget(move), move.EffectTurns);
+            if (move.EffectChance < 100)
+                text = move.EffectChance + "% chance: " + text;
+
+            return text;
         }
 
         private static string StatTarget(MoveDefinition move)
         {
             if (move.TargetScope == MoveTargetScope.WholeTeam)
-                return move.TargetTeam == MoveTargetTeam.Ally ? "al team alleato" : "a tutti i nemici";
+                return move.TargetTeam == MoveTargetTeam.Ally ? "to the ally team" : "to all enemies";
 
-            return move.TargetTeam == MoveTargetTeam.Ally ? "all'alleato" : "al bersaglio";
+            return move.TargetTeam == MoveTargetTeam.Ally ? "to the ally" : "to the target";
         }
 
         private static string HealTarget(MoveDefinition move)
         {
             if (move.TargetScope == MoveTargetScope.WholeTeam)
-                return move.TargetTeam == MoveTargetTeam.Ally ? "del team alleato" : "di tutti i nemici";
+                return move.TargetTeam == MoveTargetTeam.Ally ? "of the ally team" : "of all enemies";
 
-            return move.TargetTeam == MoveTargetTeam.Ally ? "dell'alleato" : "del bersaglio";
+            return move.TargetTeam == MoveTargetTeam.Ally ? "of the ally" : "of the target";
+        }
+
+        private string PowerLabel(int row)
+        {
+            MoveDefinition move = MoveAt(row);
+            return move != null && move.Power > 0 ? "power: " + move.Power : string.Empty;
+        }
+
+        private void CreatePowerTexts()
+        {
+            if (rowTexts == null) return;
+
+            _powerTexts = new Text[rowTexts.Length];
+            for (int i = 0; i < rowTexts.Length; i++)
+            {
+                Text label = rowTexts[i];
+                if (label == null || label.transform.parent == null) continue;
+
+                RectTransform labelRect = label.rectTransform;
+                labelRect.offsetMax = new Vector2(-170f, labelRect.offsetMax.y);
+
+                GameObject go = new GameObject("Power", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+                go.layer = 5;
+
+                RectTransform rect = (RectTransform)go.transform;
+                rect.SetParent(label.transform.parent, false);
+                rect.anchorMin = new Vector2(1f, 0f);
+                rect.anchorMax = new Vector2(1f, 1f);
+                rect.pivot = new Vector2(1f, 0.5f);
+                rect.sizeDelta = new Vector2(160f, 0f);
+                rect.anchoredPosition = new Vector2(-12f, 0f);
+
+                Text text = go.GetComponent<Text>();
+                text.font = label.font;
+                text.fontSize = label.fontSize;
+                text.fontStyle = label.fontStyle;
+                text.alignment = TextAnchor.MiddleRight;
+                text.color = normalRowTextColor;
+                text.horizontalOverflow = HorizontalWrapMode.Overflow;
+                text.verticalOverflow = VerticalWrapMode.Overflow;
+                text.raycastTarget = false;
+                text.text = string.Empty;
+
+                _powerTexts[i] = text;
+            }
         }
 
         private void RefreshRows()
@@ -702,6 +807,12 @@ namespace Rpg.Combat
                 {
                     rowTexts[i].text = used ? RowLabel(i) : string.Empty;
                     rowTexts[i].color = selected ? selectedRowTextColor : normalRowTextColor;
+                }
+
+                if (_powerTexts != null && i < _powerTexts.Length && _powerTexts[i] != null)
+                {
+                    _powerTexts[i].text = used && _stage == MenuStage.Moves ? PowerLabel(i) : string.Empty;
+                    _powerTexts[i].color = selected ? selectedRowTextColor : normalRowTextColor;
                 }
 
                 if (_fills != null && i < _fills.Length && _fills[i] != null)

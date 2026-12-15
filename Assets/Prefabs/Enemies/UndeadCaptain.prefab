@@ -83,7 +83,7 @@ MonoBehaviour:
     Speed: 0
   level: 1
   moves:
-  - Name: Sberla
+  - Name: Slap
     Power: 35
     TargetTeam: 0
     TargetScope: 0
@@ -91,7 +91,7 @@ MonoBehaviour:
     EffectPercent: 0
     EffectTurns: 3
     Cooldown: 0
-  - Name: Bottigliata
+  - Name: Bottle Smash
     Power: 50
     TargetTeam: 0
     TargetScope: 0

@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -15,13 +16,18 @@ namespace Rpg.Combat
         [SerializeField] private bool hideWhenDone = true;
 
         private static int _running;
+        private static int _pending;
 
-        /// <summary>True finche' almeno una dissolvenza e' in corso.</summary>
-        public static bool AnyRunning { get { return _running > 0; } }
+        /// <summary>True finche' almeno una dissolvenza e' in corso o in attesa che la barra si svuoti.</summary>
+        public static bool AnyRunning { get { return _running > 0 || _pending > 0; } }
+
+        /// <summary>Scatta quando la dissolvenza di un combattente e' finita.</summary>
+        public static event Action<Combatant> Faded;
 
         private readonly List<Material> _materials = new List<Material>();
         private Combatant _combatant;
         private bool _fading;
+        private bool _waitingForBar;
 
         public void Bind(Combatant combatant)
         {
@@ -36,6 +42,14 @@ namespace Rpg.Combat
         private void OnDisable()
         {
             if (_combatant != null) _combatant.Defeated -= OnDefeated;
+
+            if (_waitingForBar)
+            {
+                BattleHealthBars.BarDepleted -= OnBarDepleted;
+                _waitingForBar = false;
+                _pending--;
+            }
+
             if (!_fading) return;
 
             _fading = false;
@@ -44,7 +58,27 @@ namespace Rpg.Combat
 
         private void OnDefeated(Combatant combatant)
         {
-            if (_fading) return;
+            if (_fading || _waitingForBar) return;
+
+            // Con una barra in scena la dissolvenza parte solo quando la barra e' vuota.
+            if (BattleHealthBars.Tracks(combatant))
+            {
+                _waitingForBar = true;
+                _pending++;
+                BattleHealthBars.BarDepleted += OnBarDepleted;
+                return;
+            }
+
+            StartCoroutine(FadeRoutine());
+        }
+
+        private void OnBarDepleted(Combatant combatant)
+        {
+            if (!_waitingForBar || combatant != _combatant) return;
+
+            BattleHealthBars.BarDepleted -= OnBarDepleted;
+            _waitingForBar = false;
+            _pending--;
             StartCoroutine(FadeRoutine());
         }
 
@@ -72,6 +106,7 @@ namespace Rpg.Combat
             _running--;
 
             if (hideWhenDone) gameObject.SetActive(false);
+            if (Faded != null) Faded(_combatant);
         }
 
         private void PrepareTransparency()

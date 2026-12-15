@@ -437,58 +437,90 @@ namespace Rpg.Combat
 
         public ActionResult Execute(Combatant actor, BattleContext context)
         {
-            if (!CanExecute(actor, context)) return ActionResult.Fail("Bersaglio non valido.");
+            if (!CanExecute(actor, context)) return ActionResult.Fail("Invalid target.");
 
             ActionResult result = ActionResult.Ok();
+            bool effectActive = Move != null && RollEffectChance(context);
+            bool critical = false;
+
+            if (Move != null) result.Messages.Add(string.Format("{0} uses {1}.", actor.Name, Move.Name));
 
             if (Move != null && Move.Power > 0 && !IsAllyTarget)
             {
-                bool critical;
-                float bonusCriticalChance = Move.Effect == MoveEffect.CriticalChanceBonus
+                float bonusCriticalChance = effectActive && Move.Effect == MoveEffect.CriticalChanceBonus
                     ? DamageFormula.CriticalChance * Move.EffectPercent / 100f
                     : 0f;
                 int damage = DamageFormula.Compute(actor.Attack, Move.Power, actor.Level, Target.Defense, context.Rng, out critical, bonusCriticalChance);
 
                 Target.ApplyDamage(damage);
-
-                result.Messages.Add(string.Format("{0} hits {1} for {2} damages.", actor.Name, Target.Name, damage));
-                if (critical) result.Messages.Add("Critical Hit!");
-                if (!Target.IsAlive) result.Messages.Add(string.Format("{0} is KO.", Target.Name));
             }
 
-            if (Move != null) ApplyMoveEffect(actor, context, result);
+            List<string> effectMessages = new List<string>();
+            if (effectActive) ApplyMoveEffect(actor, context, effectMessages);
+
+            string detail = critical ? "Critical Hit!" : string.Empty;
+            string effectText = string.Join(" ", effectMessages.ToArray());
+            if (!string.IsNullOrEmpty(effectText))
+                detail = string.IsNullOrEmpty(detail) ? effectText : detail + " " + effectText;
+            if (!string.IsNullOrEmpty(detail)) result.Messages.Add(detail);
+
+            if (Move != null && Move.Power > 0 && !IsAllyTarget && !Target.IsAlive)
+                result.Messages.Add(string.Format("{0} is KO.", Target.Name));
+
             actor.StartMoveCooldown(Move);
             return result;
         }
 
-        private void ApplyMoveEffect(Combatant actor, BattleContext context, ActionResult result)
+        /// <summary>Tira la probabilita' di attivazione dell'effetto della mossa.</summary>
+        private bool RollEffectChance(BattleContext context)
+        {
+            if (Move.Effect == MoveEffect.None) return false;
+            if (Move.EffectChance >= 100) return true;
+            if (Move.EffectChance <= 0) return false;
+
+            return context.Rng != null && context.Rng.Next(100) < Move.EffectChance;
+        }
+
+        private void ApplyMoveEffect(Combatant actor, BattleContext context, List<string> messages)
         {
             List<Combatant> targets = ResolveTargets(actor, context);
 
             switch (Move.Effect)
             {
                 case MoveEffect.LowerDefense:
-                    ApplyStatEffect(actor, targets, StatType.Defense, "DEF", result);
+                    ApplyStatEffect(targets, StatType.Defense, "DEF", messages);
                     return;
 
                 case MoveEffect.LowerAttack:
-                    ApplyStatEffect(actor, targets, StatType.Attack, "ATK", result);
+                    ApplyStatEffect(targets, StatType.Attack, "ATK", messages);
                     return;
 
                 case MoveEffect.PartySpeedUp:
-                    ApplyStatEffect(actor, targets, StatType.Speed, "SPD", result);
+                    ApplyStatEffect(targets, StatType.Speed, "SPD", messages);
                     return;
 
                 case MoveEffect.PartyDefenseUp:
-                    ApplyStatEffect(actor, targets, StatType.Defense, "DEF", result);
+                    ApplyStatEffect(targets, StatType.Defense, "DEF", messages);
                     return;
 
                 case MoveEffect.PartyAttackUp:
-                    ApplyStatEffect(actor, targets, StatType.Attack, "ATK", result);
+                    ApplyStatEffect(targets, StatType.Attack, "ATK", messages);
+                    return;
+
+                case MoveEffect.PartySpeedDown:
+                    ApplyStatEffect(targets, StatType.Speed, "SPD", messages);
+                    return;
+
+                case MoveEffect.PartyAttackDown:
+                    ApplyStatEffect(targets, StatType.Attack, "ATK", messages);
+                    return;
+
+                case MoveEffect.PartyDefenseDown:
+                    ApplyStatEffect(targets, StatType.Defense, "DEF", messages);
                     return;
 
                 case MoveEffect.PartyHeal:
-                    ApplyHeal(actor, targets, result);
+                    ApplyHeal(targets, messages);
                     return;
             }
         }
@@ -504,7 +536,7 @@ namespace Rpg.Combat
             return single;
         }
 
-        private void ApplyStatEffect(Combatant actor, List<Combatant> targets, StatType stat, string label, ActionResult result)
+        private void ApplyStatEffect(List<Combatant> targets, StatType stat, string label, List<string> messages)
         {
             int applied = 0;
             for (int i = 0; i < targets.Count; i++)
@@ -516,8 +548,8 @@ namespace Rpg.Combat
 
             if (applied == 0) return;
 
-            result.Messages.Add(string.Format("{0} uses {1}: {2} {3} {4} for {5} turns.",
-                actor.Name, Move.Name, TargetGroupName(targets), label, FormatPercent(Move.EffectPercent), Move.EffectTurns));
+            messages.Add(string.Format("{0} {1} {2} for {3} turns.",
+                TargetGroupName(targets), label, FormatPercent(Move.EffectPercent), Move.EffectTurns));
         }
 
         private string TargetGroupName(List<Combatant> targets)
@@ -534,11 +566,10 @@ namespace Rpg.Combat
             return effect;
         }
 
-        private void ApplyHeal(Combatant actor, List<Combatant> targets, ActionResult result)
+        private void ApplyHeal(List<Combatant> targets, List<string> messages)
         {
             float ratio = Move.EffectPercent / 100f;
-            result.Messages.Add(string.Format("{0} uses {1}: {2}% HP restored.",
-                actor.Name, Move.Name, Move.EffectPercent));
+            messages.Add(string.Format("{0}% HP restored.", Move.EffectPercent));
 
             for (int i = 0; i < targets.Count; i++)
             {
@@ -547,7 +578,7 @@ namespace Rpg.Combat
 
                 int before = target.Hp;
                 target.Heal((int)Math.Round(target.MaxHp * ratio));
-                result.Messages.Add(string.Format("{0} recovers {1} HP.", target.Name, target.Hp - before));
+                messages.Add(string.Format("{0} recovers {1} HP.", target.Name, target.Hp - before));
             }
         }
 
@@ -563,7 +594,7 @@ namespace Rpg.Combat
         public Combatant Target { get; private set; }
         public int Amount { get; private set; }
 
-        public string Name { get { return "Cura"; } }
+        public string Name { get { return "Heal"; } }
 
         public HealAction(Combatant target, int amount)
         {
@@ -578,11 +609,11 @@ namespace Rpg.Combat
 
         public ActionResult Execute(Combatant actor, BattleContext context)
         {
-            if (!CanExecute(actor, context)) return ActionResult.Fail("Bersaglio non valido.");
+            if (!CanExecute(actor, context)) return ActionResult.Fail("Invalid target.");
 
             int healed = Math.Max(0, Math.Min(Amount, Target.MaxHp - Target.Hp));
             Target.Heal(Amount);
-            return ActionResult.Ok(string.Format("{0} cura {1} di {2} punti vita.", actor.Name, Target.Name, healed));
+            return ActionResult.Ok(string.Format("{0} heals {1} for {2} HP.", actor.Name, Target.Name, healed));
         }
     }
 
@@ -608,7 +639,7 @@ namespace Rpg.Combat
     /// <summary>Passa il turno senza conseguenze: usato dall'AI quando non ha bersagli.</summary>
     public sealed class WaitAction : IBattleAction
     {
-        public string Name { get { return "Attendi"; } }
+        public string Name { get { return "Wait"; } }
 
         public bool CanExecute(Combatant actor, BattleContext context)
         {
@@ -653,14 +684,15 @@ namespace Rpg.Combat
     }
 
     /// <summary>
-    /// Un round per volta: tutti i combattenti vivi agiscono una sola volta,
-    /// dal piu' veloce al piu' lento. Poi inizia il round successivo.
+    /// Un round per volta: tutti i combattenti vivi agiscono una sola volta.
+    /// L'ordine si decide a ogni turno con la velocita' del momento: un cambio
+    /// di velocita' cambia l'ordine dei combattenti che non hanno ancora agito
+    /// in quel round. Chi ha gia' agito non torna a giocare nel round.
     /// </summary>
     public sealed class SpeedOrderScheduler : TurnScheduler
     {
         private readonly List<Combatant> _all = new List<Combatant>();
-        private readonly List<Combatant> _order = new List<Combatant>();
-        private int _index = -1;
+        private readonly HashSet<Combatant> _acted = new HashSet<Combatant>();
         private bool _initialized;
 
         public int Round { get; private set; }
@@ -669,8 +701,7 @@ namespace Rpg.Combat
         {
             _all.Clear();
             if (combatants != null) _all.AddRange(combatants);
-            _order.Clear();
-            _index = -1;
+            _acted.Clear();
             Round = 0;
             _initialized = true;
         }
@@ -681,43 +712,38 @@ namespace Rpg.Combat
 
             while (true)
             {
-                Combatant next = NextAliveInOrder();
-                if (next != null) return next;
+                Combatant next = NextUnactedAlive();
+                if (next != null)
+                {
+                    _acted.Add(next);
+                    return next;
+                }
 
                 // Round finito: se una squadra e' stata spazzata via, la battaglia e' finita.
                 if (!AnyAlive(_all, Team.Player) || !AnyAlive(_all, Team.Enemy)) return null;
 
                 Round++;
-                BuildOrder();
-                _index = -1;
+                _acted.Clear();
             }
         }
 
-        /// <summary>Prossimo vivo nell'ordine del round corrente, o null se il round e' finito.</summary>
-        private Combatant NextAliveInOrder()
+        /// <summary>Il vivo piu' veloce che non ha ancora agito in questo round.</summary>
+        private Combatant NextUnactedAlive()
         {
-            while (_index + 1 < _order.Count)
+            Combatant best = null;
+            for (int i = 0; i < _all.Count; i++)
             {
-                _index++;
-                Combatant candidate = _order[_index];
-                if (candidate.IsAlive) return candidate;
+                Combatant candidate = _all[i];
+                if (!candidate.IsAlive || _acted.Contains(candidate)) continue;
+                if (best == null || CompareBySpeed(candidate, best) < 0) best = candidate;
             }
 
-            return null;
+            return best;
         }
 
         public override void OnTurnEnded(Combatant actor)
         {
-            // Nessuna operazione: l'ordine del round e' gia' pronto, un'azione per combattente.
-        }
-
-        private void BuildOrder()
-        {
-            _order.Clear();
-            for (int i = 0; i < _all.Count; i++)
-                if (_all[i].IsAlive) _order.Add(_all[i]);
-
-            _order.Sort(CompareBySpeed);
+            // Nessuna operazione: l'attore e' gia' segnato in NextActor.
         }
 
         /// <summary>Piu' veloce prima; a parita' di velocita' l'Id minore (determinismo).</summary>
@@ -981,25 +1007,11 @@ namespace Rpg.Combat
         }
     }
 
-    /// <summary>AI minima di esempio: attacca un bersaglio a caso, ogni tanto si cura.</summary>
+    /// <summary>AI minima: attacca un bersaglio a caso con una mossa pronta. Non cura da sola.</summary>
     public sealed class RandomAiController : ITurnController
     {
-        private readonly float _healBelowHpRatio;
-        private readonly float _healChance;
-        private readonly int _healAmount;
-
-        public RandomAiController(float healBelowHpRatio = 0.4f, float healChance = 0.5f, int healAmount = 20)
-        {
-            _healBelowHpRatio = healBelowHpRatio;
-            _healChance = healChance;
-            _healAmount = healAmount;
-        }
-
         public Task<IBattleAction> ChooseActionAsync(Combatant actor, BattleContext context)
         {
-            if (actor.HpRatio < _healBelowHpRatio && context.Rng.NextDouble() < _healChance)
-                return Task.FromResult<IBattleAction>(new HealAction(actor, _healAmount));
-
             List<MoveDefinition> ready = new List<MoveDefinition>();
             for (int i = 0; i < actor.Moves.Count; i++)
             {

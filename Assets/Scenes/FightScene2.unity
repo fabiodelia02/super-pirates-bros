@@ -565,6 +565,8 @@ GameObject:
   - component: {fileID: 420349237}
   - component: {fileID: 420349238}
   - component: {fileID: 420349239}
+  - component: {fileID: 420349240}
+  - component: {fileID: 420349241}
   m_Layer: 0
   m_Name: BattleRoot
   m_TagString: Untagged
@@ -622,6 +624,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Rpg.Combat.BattleMusic
   music: {fileID: 8300000, guid: 4ee0ad70be661a3449f8f19bc4680afe, type: 3}
   volume: 0.5
+--- !u!114 &420349241
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 420349234}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c4a9e7d2f1b84e6a9d3c5f7b2a8e6d1f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Rpg.Combat.BattleIntro
+  holdSeconds: 0.1
+  slideSeconds: 0.45
 --- !u!82 &420349238
 AudioSource:
   m_ObjectHideFlags: 0
@@ -736,6 +752,40 @@ MonoBehaviour:
   finalClip: {fileID: 8300000, guid: ecdd7ae253b58dd4685ab4f28d23778d, type: 3}
   backClip: {fileID: 8300000, guid: 35a72ae9fa7770446818478976f5bbb3, type: 3}
   volume: 0.7
+--- !u!114 &420349240
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 420349234}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c41d7a9e5b2f4c8da6e3f0b7d9a2c5e1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Rpg.Combat.BattleHealthBars
+  runner: {fileID: 420349236}
+  labelFont: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  marginX: 32
+  marginY: 32
+  barWidth: 260
+  barHeight: 22
+  labelHeight: 20
+  rowSpacing: 14
+  fontSize: 18
+  hpTextWidth: 70
+  hpGap: 8
+  borderWidth: 2
+  hpAnimationSpeed: 40
+  healthyColor: {r: 0.7, g: 1, b: 0.1, a: 1}
+  warningColor: {r: 1, g: 0.85, b: 0.2, a: 1}
+  criticalColor: {r: 1, g: 0.25, b: 0.2, a: 1}
+  backgroundColor: {r: 0.08, g: 0.08, b: 0.08, a: 0.85}
+  labelColor: {r: 1, g: 1, b: 1, a: 1}
+  borderColor: {r: 1, g: 1, b: 1, a: 1}
+  defeatedColor: {r: 1, g: 1, b: 1, a: 0.35}
+  warningThreshold: 0.5
+  criticalThreshold: 0.25
 --- !u!1 &449560367
 GameObject:
   m_ObjectHideFlags: 0
@@ -957,8 +1007,8 @@ MonoBehaviour:
   actorNameText: {fileID: 648074271}
   statsText: {fileID: 901059779}
   moveEffectText: {fileID: 1973405204}
-  attackLabel: Azioni
-  defendLabel: Difesa
+  attackLabel: Actions
+  defendLabel: Defense
 --- !u!4 &515206250
 Transform:
   m_ObjectHideFlags: 0
@@ -2189,6 +2239,7 @@ GameObject:
   - component: {fileID: 1547971992}
   - component: {fileID: 1547971994}
   - component: {fileID: 1547971993}
+  - component: {fileID: 1547971995}
   m_Layer: 5
   m_Name: LeftPanel
   m_TagString: Untagged
@@ -2248,6 +2299,20 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &1547971995
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1547971991}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a7d4f1c9b3e6485a9d2c7f0e6b1a8d3f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Rpg.Combat.PanelBorder
+  color: {r: 1, g: 1, b: 1, a: 1}
+  thickness: 2
 --- !u!222 &1547971994
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -2267,6 +2332,8 @@ GameObject:
   - component: {fileID: 1644818344}
   - component: {fileID: 1644818346}
   - component: {fileID: 1644818345}
+  - component: {fileID: 1644818347}
+  - component: {fileID: 1644818348}
   m_Layer: 5
   m_Name: RightPanel
   m_TagString: Untagged
@@ -2325,6 +2392,20 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &1644818348
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1644818343}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a7d4f1c9b3e6485a9d2c7f0e6b1a8d3f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Rpg.Combat.PanelBorder
+  color: {r: 1, g: 1, b: 1, a: 1}
+  thickness: 2
 --- !u!222 &1644818346
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -2333,6 +2414,26 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1644818343}
   m_CullTransparentMesh: 1
+--- !u!114 &1644818347
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1644818343}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e63f9c2a7d4b48e1a5c0b3d6f8e2a9c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Rpg.Combat.BattleEffectsPanel
+  runner: {fileID: 420349236}
+  legacyName: {fileID: 648074271}
+  legacyStats: {fileID: 901059779}
+  labelFont: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+  fontSize: 28
+  lineHeight: 34
+  padding: 12
+  textColor: {r: 0.8666667, g: 0.89411765, b: 1, a: 1}
 --- !u!1 &1717714993
 GameObject:
   m_ObjectHideFlags: 0

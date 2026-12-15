@@ -33,6 +33,7 @@ namespace Rpg.Combat
         private float _elapsed;
         private bool _graphReady;
         private bool _playingMove;
+        private bool _started;
 
         private bool HasAnyClip
         {
@@ -55,11 +56,33 @@ namespace Rpg.Combat
             }
 
             BuildGraph();
+            if (_started) PlayIdle();
+        }
+
+        private void Start()
+        {
+            _started = true;
+            if (!_graphReady) return;
+
+            if (BattleIntro.Blocking)
+            {
+                BattleIntro.Finished += OnIntroFinished;
+                return;
+            }
+
+            PlayIdle();
+        }
+
+        private void OnIntroFinished()
+        {
+            BattleIntro.Finished -= OnIntroFinished;
             PlayIdle();
         }
 
         private void OnDisable()
         {
+            BattleIntro.Finished -= OnIntroFinished;
+
             if (!_graphReady) return;
 
             _graph.Destroy();

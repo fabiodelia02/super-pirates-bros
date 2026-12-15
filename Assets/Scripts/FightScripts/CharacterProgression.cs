@@ -35,7 +35,10 @@ namespace Rpg.Combat
         LowerAttack,
         PartyDefenseUp,
         PartyAttackUp,
-        PartyHeal
+        PartyHeal,
+        PartySpeedDown,
+        PartyAttackDown,
+        PartyDefenseDown
     }
 
     /// <summary>Squadra su cui la mossa applica danno ed effetti.</summary>
@@ -71,6 +74,10 @@ namespace Rpg.Combat
                  "Per CriticalChanceBonus: 100 raddoppia la probabilita' base di critico. " +
                  "Per PartyHeal: percentuale degli HP massimi di ogni bersaglio.")]
         public int EffectPercent;
+
+        [Range(0, 100)]
+        [Tooltip("Probabilita' in percentuale che l'effetto si attivi. 100 = sempre.")]
+        public int EffectChance = 100;
 
         [Tooltip("Durata in turni degli effetti sulle statistiche.")]
         public int EffectTurns = 3;

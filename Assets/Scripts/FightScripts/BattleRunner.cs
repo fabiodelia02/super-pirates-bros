@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -66,7 +67,11 @@ namespace Rpg.Combat
         public event Action<Combatant> TurnChanged;
         public event Action<Team?> BattleFinished;
 
+        /// <summary>Scatta quando il motore e' pronto, prima del primo turno: la UI si aggancia qui.</summary>
+        public event Action<BattleSystem> BattleCreated;
+
         private readonly Dictionary<Combatant, CharacterAnimator> _animators = new Dictionary<Combatant, CharacterAnimator>();
+        private readonly Dictionary<Combatant, GameObject> _bodies = new Dictionary<Combatant, GameObject>();
 
         private TaskCompletionSource<IBattleAction> _pendingPlayerAction;
 
@@ -74,6 +79,12 @@ namespace Rpg.Combat
         {
             if (messageView == null) Debug.LogWarning("[Battle] 'Message View' vuoto: i messaggi restano solo in Console e la battaglia non aspetta nessuno.");
 
+            StartCoroutine(BeginWhenIntroDone());
+        }
+
+        private IEnumerator BeginWhenIntroDone()
+        {
+            while (BattleIntro.Blocking) yield return null;
             BeginBattle();
         }
 
@@ -105,7 +116,7 @@ namespace Rpg.Combat
 
                 await AnnounceOutcomeAsync();
 
-                if (Winner == Team.Player && returnToWorldMapOnVictory) ReturnToWorldMap();
+                if (Winner == Team.Player && returnToWorldMapOnVictory) StartCoroutine(ReturnToWorldMap());
             }
             catch (Exception exception)
             {
@@ -135,6 +146,8 @@ namespace Rpg.Combat
             Battle.ActionResolved += OnActionResolved;
             Battle.BattleEnded += winner => { if (BattleFinished != null) BattleFinished(winner); };
 
+            if (BattleCreated != null) BattleCreated(Battle);
+
             ITurnController playerController = new PlayerTurnController(RequestPlayerActionAsync);
             ITurnController enemyController = new RandomAiController();
 
@@ -142,9 +155,19 @@ namespace Rpg.Combat
             return await loop.RunAsync();
         }
 
+        /// <summary>Oggetto di scena del combattente (quello con PlayerBehavior), se esiste.</summary>
+        public GameObject BodyOf(Combatant combatant)
+        {
+            if (combatant == null) return null;
+
+            GameObject body;
+            return _bodies.TryGetValue(combatant, out body) ? body : null;
+        }
+
         private List<Combatant> BuildCombatants()
         {
             _animators.Clear();
+            _bodies.Clear();
 
             if (buildFromSceneCubes)
             {
@@ -181,6 +204,8 @@ namespace Rpg.Combat
 
                 DefeatFade fade = cube.GetComponent<DefeatFade>();
                 if (fade != null) fade.Bind(combatant);
+
+                _bodies[combatant] = cube.gameObject;
 
                 CharacterAnimator characterAnimator = cube.GetComponent<CharacterAnimator>();
                 if (characterAnimator != null) _animators[combatant] = characterAnimator;
@@ -279,11 +304,11 @@ namespace Rpg.Combat
             if (Winner.Value == Team.Player)
             {
                 await ShowLevelUpsAsync();
-                await messageView.ShowForSecondsAsync("Vittoria!", victoryMessageSeconds);
+                await messageView.ShowForSecondsAsync("Victory!", victoryMessageSeconds);
             }
             else
             {
-                messageView.Enqueue("Sconfitta...");
+                messageView.Enqueue("Defeat...");
                 await messageView.WaitUntilIdleAsync();
             }
         }
@@ -303,7 +328,7 @@ namespace Rpg.Combat
                 combatant.LevelUp();
 
                 string message = string.Format(
-                    "{0} sale al livello {1}!   +{2} HP    +{3} ATK    +{4} DEF    +{5} SPD",
+                    "{0} reaches level {1}!   +{2} HP    +{3} ATK    +{4} DEF    +{5} SPD",
                     combatant.Name, combatant.Level, growth.MaxHp, growth.Attack, growth.Defense, growth.Speed);
 
                 await messageView.ShowAsync(message);
@@ -324,14 +349,17 @@ namespace Rpg.Combat
             await messageView.WaitUntilIdleAsync();
         }
 
-        /// <summary>Chiamato quando il messaggio di vittoria e' finito: carica la worldmap.</summary>
-        private void ReturnToWorldMap()
+        /// <summary>Chiamato quando il messaggio di vittoria e' finito: pannello nero e poi carica la worldmap.</summary>
+        private IEnumerator ReturnToWorldMap()
         {
             if (string.IsNullOrEmpty(worldMapSceneName))
             {
                 Debug.LogWarning("[Battle] Vittoria, ma 'World Map Scene Name' e' vuoto: nessun cambio scena.");
-                return;
+                yield break;
             }
+
+            BattleIntro intro = BattleIntro.Instance;
+            if (intro != null) yield return intro.SlideIn();
 
             Debug.Log("[Battle] Ritorno alla worldmap: " + worldMapSceneName);
             SceneManager.LoadScene(worldMapSceneName);

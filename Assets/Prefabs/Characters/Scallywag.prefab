@@ -82,7 +82,7 @@ MonoBehaviour:
     Speed: 2
   level: 1
   moves:
-  - Name: Sberla
+  - Name: Mop Slap
     Power: 60
     TargetTeam: 0
     TargetScope: 0
@@ -90,7 +90,7 @@ MonoBehaviour:
     EffectPercent: 0
     EffectTurns: 0
     Cooldown: 0
-  - Name: Grog
+  - Name: Cheering
     Power: 0
     TargetTeam: 1
     TargetScope: 1
@@ -98,13 +98,13 @@ MonoBehaviour:
     EffectPercent: 50
     EffectTurns: 3
     Cooldown: 3
-  - Name: Benda
+  - Name: Rum Party
     Power: 0
     TargetTeam: 1
     TargetScope: 1
     Effect: 7
     EffectPercent: 25
-    EffectTurns: 3
+    EffectTurns: 0
     Cooldown: 3
 --- !u!114 &1275380011223344553
 MonoBehaviour:
