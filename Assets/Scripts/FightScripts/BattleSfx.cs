@@ -28,6 +28,7 @@ namespace Rpg.Combat
         public void PlayConfirm() { Play(confirmClip); }
         public void PlayFinal() { Play(finalClip); }
         public void PlayBack() { Play(backClip); }
+        public void PlayMove(AudioClip clip) { Play(clip); }
 
         private void Play(AudioClip clip)
         {

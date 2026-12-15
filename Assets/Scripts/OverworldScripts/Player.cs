@@ -12,8 +12,7 @@ public class Player : MonoBehaviour
     bool isTransitioning = false;
     const int TRANSITION_PANEL_START = 2200;
 
-    int currentLevel = 0;
-    static int lastCompletedLevel = 0;
+    static int lastCompletedLevel = 0; //il livello appena completato diventa il waypoint di ritorno
     static bool returningFromFight = false;
     static bool[] levelsCompleted = new bool[4];
 
@@ -29,11 +28,10 @@ public class Player : MonoBehaviour
 
         if (returningFromFight)
         {
-            currentWaypoint = lastCompletedLevel;
+            currentWaypoint = lastCompletedLevel; // riparti dal livello completato
             transform.position = waypoints[currentWaypoint];
             targetPosition = waypoints[currentWaypoint];
-            currentLevel = lastCompletedLevel;
-            levelsCompleted[lastCompletedLevel] = true;
+            levelsCompleted[lastCompletedLevel] = true; // livello precedente completato
             returningFromFight = false;
 
             if (transitionPanel != null)
@@ -55,7 +53,7 @@ public class Player : MonoBehaviour
 
     Vector3 GetLevelPosition(string levelTag)
     {
-        GameObject levelObj = GameObject.FindGameObjectWithTag(levelTag);
+        GameObject levelObj = GameObject.Find(levelTag); //trova il livello in cui entrare per tag
         if (levelObj != null)
         {
             return new Vector3(levelObj.transform.position.x, transform.position.y, levelObj.transform.position.z);
@@ -69,7 +67,9 @@ public class Player : MonoBehaviour
 
         if (!isMoving)
         {
-            if (Input.GetKeyDown(KeyCode.D) && currentWaypoint < waypoints.Length - 1)
+            // Avanza solo se il livello e' completato
+            if (Input.GetKeyDown(KeyCode.D) && currentWaypoint < waypoints.Length - 1
+                && (currentWaypoint == 0 || levelsCompleted[currentWaypoint]))
             {
                 currentWaypoint++;
                 targetPosition = waypoints[currentWaypoint];
@@ -94,7 +94,8 @@ public class Player : MonoBehaviour
             }
         }
 
-        if (!isMoving && currentLevel > 0 && !levelsCompleted[currentLevel] && Input.GetKeyDown(KeyCode.Space))
+        //  avvia la fight del waypoint su cui sei 
+        if (!isMoving && currentWaypoint > 0 && !levelsCompleted[currentWaypoint] && Input.GetKeyDown(KeyCode.Space))
         {
             StartCoroutine(SlideAndLoad());
         }
@@ -117,9 +118,9 @@ public class Player : MonoBehaviour
             transitionPanel.anchoredPosition = Vector2.zero;
         }
 
-        lastCompletedLevel = currentLevel;
+        lastCompletedLevel = currentWaypoint; // waypoint 1..3 = FightScene1..3
         returningFromFight = true;
-        SceneManager.LoadScene("FightScene" + currentLevel);
+        SceneManager.LoadScene("FightScene" + currentWaypoint);
     }
 
     IEnumerator SlideOpen()
@@ -136,20 +137,5 @@ public class Player : MonoBehaviour
 
         transitionPanel.anchoredPosition = new Vector2(TRANSITION_PANEL_START, 0);
         isTransitioning = false;
-    }
-
-    void OnTriggerEnter(Collider collision)
-    {
-        if (collision.CompareTag("Level1")) currentLevel = 1;
-        else if (collision.CompareTag("Level2")) currentLevel = 2;
-        else if (collision.CompareTag("Level3")) currentLevel = 3;
-    }
-
-    void OnTriggerExit(Collider collision)
-    {
-        if (collision.CompareTag("Level1") || collision.CompareTag("Level2") || collision.CompareTag("Level3"))
-        {
-            currentLevel = 0;
-        }
     }
 }

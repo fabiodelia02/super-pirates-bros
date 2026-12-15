@@ -86,6 +86,9 @@ namespace Rpg.Combat
         [Tooltip("Turni di attesa prima di poter riusare la mossa. 0 = nessun cooldown.")]
         public int Cooldown;
 
+        [Tooltip("Effetto sonoro della mossa: parte quando la mossa colpisce.")]
+        public AudioClip Sfx;
+
         public MoveDefinition()
         {
         }

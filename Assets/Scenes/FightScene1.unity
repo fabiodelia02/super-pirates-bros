@@ -619,6 +619,8 @@ MonoBehaviour:
   useChargeTimeInitiative: 0
   chargeThreshold: 100
   messageView: {fileID: 449560371}
+  sfx: {fileID: 0}
+  moveDelay: 1
   returnToWorldMapOnVictory: 1
   worldMapSceneName: WorldMap
   victoryMessageSeconds: 3
@@ -2193,6 +2195,10 @@ PrefabInstance:
       propertyPath: attack
       value: 27
       objectReference: {fileID: 0}
+    - target: {fileID: 1191608479114255833, guid: 2e28e479919b6a148af8d92895108890, type: 3}
+      propertyPath: moves.Array.data[0].Sfx
+      value: 
+      objectReference: {fileID: 8300000, guid: f6a1f444464663548a4f38644ec66e02, type: 3}
     - target: {fileID: 4266226378199771158, guid: 2e28e479919b6a148af8d92895108890, type: 3}
       propertyPath: m_Name
       value: Captain

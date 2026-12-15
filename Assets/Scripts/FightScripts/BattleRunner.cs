@@ -49,6 +49,12 @@ namespace Rpg.Combat
         [Tooltip("Il componente sul Text dei messaggi. Vuoto: i messaggi restano solo in Console e la battaglia non aspetta nessuno.")]
         public BattleMessageManager messageView;
 
+        [Tooltip("Effetti sonori del menu: usato anche per il suono delle mosse. Vuoto: lo cerca su questo oggetto.")]
+        public BattleSfx sfx;
+
+        [Tooltip("Secondi tra la scelta del bersaglio e l'esecuzione della mossa: in quel momento parte il suono e scende la barra.")]
+        public float moveDelay = 1f;
+
         [Header("Fine battaglia")]
         [Tooltip("Se vince la squadra del giocatore, torna alla worldmap dopo il messaggio di vittoria.")]
         public bool returnToWorldMapOnVictory = true;
@@ -74,6 +80,12 @@ namespace Rpg.Combat
         private readonly Dictionary<Combatant, GameObject> _bodies = new Dictionary<Combatant, GameObject>();
 
         private TaskCompletionSource<IBattleAction> _pendingPlayerAction;
+        private string _earlyUseMessage;
+
+        private void Awake()
+        {
+            if (sfx == null) sfx = GetComponent<BattleSfx>();
+        }
 
         private void Start()
         {
@@ -108,6 +120,7 @@ namespace Rpg.Combat
 
             IsRunning = true;
             _pendingPlayerAction = null;
+            _earlyUseMessage = null;
 
             try
             {
@@ -236,10 +249,13 @@ namespace Rpg.Combat
 
         private void OnActionResolved(Combatant actor, IBattleAction action, ActionResult result)
         {
+            _earlyUseMessage = null;
             if (actor == null) return;
 
             AttackAction attack = action as AttackAction;
-            if (attack == null || attack.Move == null) return;
+            if (attack == null || attack.Move == null || !result.Success) return;
+
+            if (attack.Move.Sfx != null && sfx != null) sfx.PlayMove(attack.Move.Sfx);
 
             CharacterAnimator animator;
             if (!_animators.TryGetValue(actor, out animator) || animator == null) return;
@@ -288,8 +304,36 @@ namespace Rpg.Combat
 
             TaskCompletionSource<IBattleAction> pending = _pendingPlayerAction;
             _pendingPlayerAction = null;
-            pending.SetResult(action);
+
+            float delay = action is AttackAction ? Mathf.Max(0f, moveDelay) : 0f;
+            if (delay <= 0f || !isActiveAndEnabled)
+            {
+                pending.SetResult(action);
+                return true;
+            }
+
+            AnnounceUseEarly(action);
+            StartCoroutine(DeliverAfterDelay(pending, action, delay));
             return true;
+        }
+
+        /// <summary>Mostra subito il messaggio "X uses Y." alla scelta del bersaglio, prima del ritardo.</summary>
+        private void AnnounceUseEarly(IBattleAction action)
+        {
+            AttackAction attack = action as AttackAction;
+            if (attack == null || attack.Move == null || Battle == null) return;
+
+            Combatant actor = Battle.CurrentActor;
+            if (actor == null || !attack.CanExecute(actor, Battle.Context)) return;
+
+            _earlyUseMessage = string.Format("{0} uses {1}.", actor.Name, attack.Move.Name);
+            Publish(_earlyUseMessage);
+        }
+
+        private static IEnumerator DeliverAfterDelay(TaskCompletionSource<IBattleAction> pending, IBattleAction action, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (!pending.Task.IsCompleted) pending.SetResult(action);
         }
 
         /// <summary>
@@ -366,6 +410,17 @@ namespace Rpg.Combat
         }
 
         private void OnMessage(string message)
+        {
+            if (_earlyUseMessage != null && message == _earlyUseMessage)
+            {
+                _earlyUseMessage = null;
+                return;
+            }
+
+            Publish(message);
+        }
+
+        private void Publish(string message)
         {
             Debug.Log("[Battle] " + message);
             if (LogAdded != null) LogAdded(message);
