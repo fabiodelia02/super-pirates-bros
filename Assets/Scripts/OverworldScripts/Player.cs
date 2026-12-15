@@ -4,47 +4,63 @@ using UnityEngine.SceneManagement;
 
 public class Player : MonoBehaviour
 {
-
     float speed = 5;
-    Vector3 startPosition;
-    Vector3 levelPosition;
+    Vector3[] waypoints = new Vector3[4];
+    int currentWaypoint = 0;
     Vector3 targetPosition;
     bool isMoving = false;
-    bool isOnLevel = false;
     bool isTransitioning = false;
     const int TRANSITION_PANEL_START = 2200;
 
+    int currentLevel = 0;
+    static int lastCompletedLevel = 0;
     static bool returningFromFight = false;
-    static bool level1Completed = false;
+    static bool[] levelsCompleted = new bool[4];
 
     public RectTransform transitionPanel;
     float transitionSpeed = 2000;
 
     void Start()
     {
-        startPosition = transform.position;
-
-        Vector3 rawLevelPos = GameObject.FindGameObjectWithTag("Level1").transform.position;
-        levelPosition = new Vector3(rawLevelPos.x, transform.position.y, rawLevelPos.z);
-
-        
-        if (transitionPanel != null)
-        {
-            transitionPanel.anchoredPosition = new Vector2(TRANSITION_PANEL_START, 0);
-        }
+        waypoints[0] = transform.position;
+        waypoints[1] = GetLevelPosition("Level1");
+        waypoints[2] = GetLevelPosition("Level2");
+        waypoints[3] = GetLevelPosition("Level3");
 
         if (returningFromFight)
         {
-            transform.position = levelPosition;
-            targetPosition = levelPosition;
-            isOnLevel = true;
+            currentWaypoint = lastCompletedLevel;
+            transform.position = waypoints[currentWaypoint];
+            targetPosition = waypoints[currentWaypoint];
+            currentLevel = lastCompletedLevel;
+            levelsCompleted[lastCompletedLevel] = true;
             returningFromFight = false;
-            level1Completed = true;
+
+            if (transitionPanel != null)
+            {
+                transitionPanel.anchoredPosition = Vector2.zero;
+                StartCoroutine(SlideOpen());
+            }
         }
         else
         {
-            targetPosition = startPosition;
+            targetPosition = waypoints[0];
+
+            if (transitionPanel != null)
+            {
+                transitionPanel.anchoredPosition = new Vector2(TRANSITION_PANEL_START, 0);
+            }
         }
+    }
+
+    Vector3 GetLevelPosition(string levelTag)
+    {
+        GameObject levelObj = GameObject.FindGameObjectWithTag(levelTag);
+        if (levelObj != null)
+        {
+            return new Vector3(levelObj.transform.position.x, transform.position.y, levelObj.transform.position.z);
+        }
+        return transform.position;
     }
 
     void Update()
@@ -53,14 +69,16 @@ public class Player : MonoBehaviour
 
         if (!isMoving)
         {
-            if (Input.GetKeyDown(KeyCode.D))
+            if (Input.GetKeyDown(KeyCode.D) && currentWaypoint < waypoints.Length - 1)
             {
-                targetPosition = levelPosition;
+                currentWaypoint++;
+                targetPosition = waypoints[currentWaypoint];
                 isMoving = true;
             }
-            else if (Input.GetKeyDown(KeyCode.A))
+            else if (Input.GetKeyDown(KeyCode.A) && currentWaypoint > 0)
             {
-                targetPosition = startPosition;
+                currentWaypoint--;
+                targetPosition = waypoints[currentWaypoint];
                 isMoving = true;
             }
         }
@@ -76,7 +94,7 @@ public class Player : MonoBehaviour
             }
         }
 
-        if (isOnLevel && !level1Completed && Input.GetKeyDown(KeyCode.Space))
+        if (!isMoving && currentLevel > 0 && !levelsCompleted[currentLevel] && Input.GetKeyDown(KeyCode.Space))
         {
             StartCoroutine(SlideAndLoad());
         }
@@ -88,6 +106,8 @@ public class Player : MonoBehaviour
 
         if (transitionPanel != null)
         {
+            transitionPanel.anchoredPosition = new Vector2(TRANSITION_PANEL_START, 0);
+
             while (transitionPanel.anchoredPosition.x > 0)
             {
                 Vector2 newPos = Vector2.MoveTowards(transitionPanel.anchoredPosition, Vector2.zero, transitionSpeed * Time.deltaTime);
@@ -97,23 +117,39 @@ public class Player : MonoBehaviour
             transitionPanel.anchoredPosition = Vector2.zero;
         }
 
+        lastCompletedLevel = currentLevel;
         returningFromFight = true;
-        SceneManager.LoadScene("FightScene1");
+        SceneManager.LoadScene("FightScene" + currentLevel);
+    }
+
+    IEnumerator SlideOpen()
+    {
+        isTransitioning = true;
+        Vector2 endPosition = new Vector2(-TRANSITION_PANEL_START, 0);
+
+        while (transitionPanel.anchoredPosition.x > -TRANSITION_PANEL_START)
+        {
+            Vector2 newPos = Vector2.MoveTowards(transitionPanel.anchoredPosition, endPosition, transitionSpeed * Time.deltaTime);
+            transitionPanel.anchoredPosition = newPos;
+            yield return null;
+        }
+
+        transitionPanel.anchoredPosition = new Vector2(TRANSITION_PANEL_START, 0);
+        isTransitioning = false;
     }
 
     void OnTriggerEnter(Collider collision)
     {
-        if (collision.CompareTag("Level1"))
-        {
-            isOnLevel = true;
-        }
+        if (collision.CompareTag("Level1")) currentLevel = 1;
+        else if (collision.CompareTag("Level2")) currentLevel = 2;
+        else if (collision.CompareTag("Level3")) currentLevel = 3;
     }
 
     void OnTriggerExit(Collider collision)
     {
-        if (collision.CompareTag("Level1"))
+        if (collision.CompareTag("Level1") || collision.CompareTag("Level2") || collision.CompareTag("Level3"))
         {
-            isOnLevel = false;
+            currentLevel = 0;
         }
     }
 }
