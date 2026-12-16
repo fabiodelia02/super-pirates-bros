@@ -69,13 +69,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 06a5c5ffcbf2900429f59b34204f6c19, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerBehavior
-  id: e0
-  displayName: EnemyPIrate1
+  id: e2
+  displayName: Archerfish
   team: 1
-  maxHp: 150
-  attack: 30
-  defense: 20
-  speed: 50
+  maxHp: 47
+  attack: 37
+  defense: 55
+  speed: 33
   growth:
     MaxHp: 0
     Attack: 0
@@ -83,22 +83,26 @@ MonoBehaviour:
     Speed: 0
   level: 1
   moves:
-  - Name: Slap
-    Power: 35
+  - Name: Water Gun
+    Power: 60
     TargetTeam: 0
     TargetScope: 0
-    Effect: 0
-    EffectPercent: 0
-    EffectTurns: 3
+    Effect: 1
+    EffectPercent: 100
+    EffectChance: 100
+    EffectTurns: 1
     Cooldown: 0
-  - Name: Bottle Smash
+    Sfx: {fileID: 0}
+  - Name: Toxic Spit
     Power: 50
     TargetTeam: 0
-    TargetScope: 0
-    Effect: 0
-    EffectPercent: 0
-    EffectTurns: 3
+    TargetScope: 1
+    Effect: 9
+    EffectPercent: -30
+    EffectChance: 100
+    EffectTurns: 2
     Cooldown: 0
+    Sfx: {fileID: 0}
 --- !u!114 &7913703178128332310
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -162,7 +162,7 @@ namespace Rpg.Combat
             if (BattleCreated != null) BattleCreated(Battle);
 
             ITurnController playerController = new PlayerTurnController(RequestPlayerActionAsync);
-            ITurnController enemyController = new RandomAiController();
+            ITurnController enemyController = new DelayedController(this, new RandomAiController());
 
             BattleLoop loop = new BattleLoop(Battle, playerController, enemyController, PresentResultAsync);
             return await loop.RunAsync();
@@ -257,10 +257,37 @@ namespace Rpg.Combat
 
             if (attack.Move.Sfx != null && sfx != null) sfx.PlayMove(attack.Move.Sfx);
 
-            CharacterAnimator animator;
-            if (!_animators.TryGetValue(actor, out animator) || animator == null) return;
+            ShakeHitTargets(actor, attack);  // barcollamento del bersaglio insieme a suono e barra
 
-            animator.PlayMove(MoveIndex(actor, attack.Move));
+            CharacterAnimator animator;
+            if (_animators.TryGetValue(actor, out animator) && animator != null)
+                animator.PlayMove(MoveIndex(actor, attack.Move));
+        }
+
+        /// <summary>Fa barcollare i bersagli colpiti: il solo Target, oppure tutto il team nemico.</summary>
+        private void ShakeHitTargets(Combatant actor, AttackAction attack)
+        {
+            if (attack.Move.Power <= 0 || attack.Move.TargetTeam == MoveTargetTeam.Ally || attack.Move.TargetScope == MoveTargetScope.Self) return;  // cura e effetti non fanno male
+            if (Battle == null || Battle.Context == null) return;
+
+            if (attack.Move.TargetScope == MoveTargetScope.WholeTeam)
+            {
+                IReadOnlyList<Combatant> enemies = Battle.Context.AliveEnemiesOf(actor);
+                for (int i = 0; i < enemies.Count; i++) ShakeBody(enemies[i]);
+                return;
+            }
+
+            ShakeBody(attack.Target);
+        }
+
+        private void ShakeBody(Combatant combatant)
+        {
+            GameObject body = BodyOf(combatant);
+            if (body == null || !body.activeInHierarchy) return;
+
+            HitShake shake = body.GetComponent<HitShake>();
+            if (shake == null) shake = body.AddComponent<HitShake>();
+            shake.Shake();
         }
 
         private static int MoveIndex(Combatant actor, MoveDefinition move)
@@ -317,7 +344,7 @@ namespace Rpg.Combat
             return true;
         }
 
-        /// <summary>Mostra subito il messaggio "X uses Y." alla scelta del bersaglio, prima del ritardo.</summary>
+        /// <summary>Mostra subito il messaggio "X uses Y." prima del ritardo (giocatore alla scelta del bersaglio, nemico appena scelta la mossa).</summary>
         private void AnnounceUseEarly(IBattleAction action)
         {
             AttackAction attack = action as AttackAction;
@@ -334,6 +361,49 @@ namespace Rpg.Combat
         {
             yield return new WaitForSeconds(delay);
             if (!pending.Task.IsCompleted) pending.SetResult(action);
+        }
+
+        /// <summary>Nemico: annuncia la mossa e aspetta moveDelay prima di eseguirla, come fa il menu del giocatore.</summary>
+        private sealed class DelayedController : ITurnController
+        {
+            private readonly BattleRunner _runner;
+            private readonly ITurnController _inner;
+
+            public DelayedController(BattleRunner runner, ITurnController inner)
+            {
+                _runner = runner;
+                _inner = inner;
+            }
+
+            public async Task<IBattleAction> ChooseActionAsync(Combatant actor, BattleContext context)
+            {
+                IBattleAction action = await _inner.ChooseActionAsync(actor, context);
+                if (action is AttackAction) await _runner.AnnounceAndWaitAsync(action);
+                return action;
+            }
+        }
+
+        /// <summary>Mostra subito "X uses Y." e aspetta moveDelay: suono, animazione e barra partono dopo.</summary>
+        private async Task AnnounceAndWaitAsync(IBattleAction action)
+        {
+            float delay = Mathf.Max(0f, moveDelay);
+            if (delay <= 0f || !isActiveAndEnabled) return;
+
+            AnnounceUseEarly(action);
+            await WaitSeconds(delay);
+        }
+
+        private Task WaitSeconds(float seconds)
+        {
+            TaskCompletionSource<bool> done = new TaskCompletionSource<bool>();
+            StartCoroutine(WaitSecondsRoutine(seconds, done));
+            return done.Task;
+        }
+
+        private static IEnumerator WaitSecondsRoutine(float seconds, TaskCompletionSource<bool> done)
+        {
+            yield return new WaitForSeconds(seconds);
+            done.SetResult(true);
         }
 
         /// <summary>

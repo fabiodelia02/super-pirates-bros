@@ -421,16 +421,17 @@ namespace Rpg.Combat
             Move = move;
         }
 
-        /// <summary>La mossa agisce sulla squadra dell'attore invece che sugli avversari.</summary>
+        /// <summary>La mossa agisce sulla squadra dell'attore invece che sugli avversari (anche Self).</summary>
         private bool IsAllyTarget
         {
-            get { return Move != null && Move.TargetTeam == MoveTargetTeam.Ally; }
+            get { return Move != null && (Move.TargetTeam == MoveTargetTeam.Ally || Move.TargetScope == MoveTargetScope.Self); }
         }
 
         public bool CanExecute(Combatant actor, BattleContext context)
         {
             if (actor == null || !actor.IsAlive || Target == null || !Target.IsAlive) return false;
             if (Move != null && !actor.IsMoveReady(Move)) return false;
+            if (Move != null && Move.TargetScope == MoveTargetScope.Self) return Target == actor;
 
             return IsAllyTarget ? Target.Team == actor.Team : Target.Team != actor.Team;
         }
@@ -504,10 +505,12 @@ namespace Rpg.Combat
                     return;
 
                 case MoveEffect.PartyAttackUp:
+                case MoveEffect.AttackUp:
                     ApplyStatEffect(targets, StatType.Attack, "ATK", messages);
                     return;
 
                 case MoveEffect.PartySpeedDown:
+                case MoveEffect.SpeedDown:
                     ApplyStatEffect(targets, StatType.Speed, "SPD", messages);
                     return;
 
@@ -528,6 +531,9 @@ namespace Rpg.Combat
         /// <summary>Bersagli vivi: tutto il team scelto, oppure il solo Target.</summary>
         private List<Combatant> ResolveTargets(Combatant actor, BattleContext context)
         {
+            if (Move.TargetScope == MoveTargetScope.Self)
+                return new List<Combatant> { actor };  // Self: bersaglio e' solo chi usa la mossa
+
             if (Move.TargetScope == MoveTargetScope.WholeTeam)
                 return IsAllyTarget ? context.AliveAlliesOf(actor) : context.AliveEnemiesOf(actor);
 
@@ -555,7 +561,7 @@ namespace Rpg.Combat
         private string TargetGroupName(List<Combatant> targets)
         {
             if (targets.Count == 1) return targets[0].Name;
-            return targets.Count + (IsAllyTarget ? " allies" : " enemies");
+            return IsAllyTarget ? "all allies" : "all enemies";
         }
 
         private StatusEffect CreateStatEffect(StatType stat, string label)
@@ -1022,6 +1028,9 @@ namespace Rpg.Combat
             if (ready.Count == 0) return Task.FromResult<IBattleAction>(new WaitAction());
 
             MoveDefinition move = ready[context.Rng.Next(ready.Count)];
+            if (move.TargetScope == MoveTargetScope.Self)
+                return Task.FromResult<IBattleAction>(new AttackAction(actor, move));
+
             List<Combatant> targets = move.TargetTeam == MoveTargetTeam.Ally
                 ? context.AliveAlliesOf(actor)
                 : context.AliveEnemiesOf(actor);

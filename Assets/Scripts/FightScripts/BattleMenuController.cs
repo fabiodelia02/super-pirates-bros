@@ -141,6 +141,7 @@ namespace Rpg.Combat
         private void Update()
         {
             TrySubmitPending();
+            if (PauseManager.BlockInputThisFrame) return;
             if (_stage == MenuStage.Closed) return;
 
             MenuInput input = ReadInput();
@@ -247,6 +248,13 @@ namespace Rpg.Combat
             if (_actor != null && !_actor.IsMoveReady(move))
             {
                 Debug.LogWarning("[Menu] " + move.Name + " e' in cooldown.");
+                return;
+            }
+
+            if (move.TargetScope == MoveTargetScope.Self)
+            {
+                PlayFinal();
+                Submit(new AttackAction(_actor, move));  // Self: nessun bersaglio da scegliere
                 return;
             }
 
@@ -602,14 +610,14 @@ namespace Rpg.Combat
 
         private string HintLine()
         {
-            if (_stage == MenuStage.Moves) return "W/S move   Enter confirm   Esc back";
+            if (_stage == MenuStage.Moves) return "W/S move   Enter confirm   Backspace back";
 
             if (_stage == MenuStage.Targets)
             {
-                if (!_selectAllTargets) return "W/S target   Enter confirm   Esc back";
+                if (!_selectAllTargets) return "W/S target   Enter confirm   Backspace back";
 
                 bool allies = _selectedMove != null && _selectedMove.TargetTeam == MoveTargetTeam.Ally;
-                return (allies ? "All allies" : "All enemies") + "   Enter confirm   Esc back";
+                return (allies ? "All allies" : "All enemies") + "   Enter confirm   Backspace back";
             }
 
             return "W/S choose   Enter confirm";
@@ -713,8 +721,13 @@ namespace Rpg.Combat
                         break;
                     case MoveEffect.LowerAttack:
                     case MoveEffect.PartyAttackUp:
+                    case MoveEffect.AttackUp:
                     case MoveEffect.PartyAttackDown:
                         stat = "ATK";
+                        break;
+                    case MoveEffect.PartySpeedDown:
+                    case MoveEffect.SpeedDown:
+                        stat = "SPD";
                         break;
                     default:
                         stat = "SPD";
@@ -733,6 +746,9 @@ namespace Rpg.Combat
 
         private static string StatTarget(MoveDefinition move)
         {
+            if (move.TargetScope == MoveTargetScope.Self)
+                return "to the user";
+
             if (move.TargetScope == MoveTargetScope.WholeTeam)
                 return move.TargetTeam == MoveTargetTeam.Ally ? "to the ally team" : "to all enemies";
 
@@ -741,6 +757,9 @@ namespace Rpg.Combat
 
         private static string HealTarget(MoveDefinition move)
         {
+            if (move.TargetScope == MoveTargetScope.Self)
+                return "of the user";
+
             if (move.TargetScope == MoveTargetScope.WholeTeam)
                 return move.TargetTeam == MoveTargetTeam.Ally ? "of the ally team" : "of all enemies";
 
