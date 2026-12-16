@@ -163,12 +163,12 @@ namespace Rpg.Combat
             BaseStats.Speed += Growth.Speed;
         }
 
-        /// <summary>Statistica effettiva: base + modificatori flat, poi modificatori percentuali.</summary>
+        /// <summary>Statistica effettiva: base + modificatori flat, poi modificatori percentuali moltiplicati tra loro.</summary>
         public int GetStat(StatType type)
         {
             int value = BaseStats.Get(type);
             int flat = 0;
-            float percent = 0f;
+            float multiplier = 1f;
 
             for (int i = 0; i < _effects.Count; i++)
             {
@@ -178,12 +178,12 @@ namespace Rpg.Combat
                     StatModifier modifier = effect.Modifiers[m];
                     if (modifier.Stat != type) continue;
                     flat += modifier.Flat;
-                    percent += modifier.Percent;
+                    multiplier *= 1f + modifier.Percent;
                 }
             }
 
             value += flat;
-            value = (int)Math.Round(value * (1f + percent));
+            value = (int)Math.Round(value * multiplier);
             return Math.Max(0, value);
         }
 

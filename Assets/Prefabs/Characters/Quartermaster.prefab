@@ -88,8 +88,10 @@ MonoBehaviour:
     TargetScope: 0
     Effect: 1
     EffectPercent: 100
+    EffectChance: 100
     EffectTurns: 1
     Cooldown: 0
+    Sfx: {fileID: 8300000, guid: c0e04d7b7b4c4924da8af91edd720e59, type: 3}
   - Name: Slash
     Power: 55
     TargetTeam: 0
@@ -99,14 +101,17 @@ MonoBehaviour:
     EffectChance: 30
     EffectTurns: 3
     Cooldown: 0
+    Sfx: {fileID: 8300000, guid: b499a80b2c948154f955dc8bb594e446, type: 3}
   - Name: 'Sea shanty '
     Power: 0
     TargetTeam: 1
     TargetScope: 1
     Effect: 3
     EffectPercent: 50
+    EffectChance: 100
     EffectTurns: 3
     Cooldown: 3
+    Sfx: {fileID: 0}
 --- !u!114 &1275380011223344552
 MonoBehaviour:
   m_ObjectHideFlags: 0

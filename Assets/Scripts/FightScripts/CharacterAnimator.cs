@@ -34,6 +34,7 @@ namespace Rpg.Combat
         private bool _graphReady;
         private bool _playingMove;
         private bool _started;
+        private bool _stopped;
 
         private bool HasAnyClip
         {
@@ -47,6 +48,9 @@ namespace Rpg.Combat
 
         private void OnEnable()
         {
+            _stopped = false;
+            if (animator != null) animator.enabled = true;
+
             if (!HasAnyClip) return;
 
             if (animator == null)
@@ -115,7 +119,7 @@ namespace Rpg.Combat
         /// <summary>Torna all'animazione in loop.</summary>
         public void PlayIdle()
         {
-            if (!_graphReady) return;
+            if (!_graphReady || _stopped) return;
 
             _playingMove = false;
             Play(idleClip);
@@ -124,7 +128,7 @@ namespace Rpg.Combat
         /// <summary>0 = prima mossa, 1 = seconda, 2 = terza. Fuori intervallo: idle.</summary>
         public void PlayMove(int moveIndex)
         {
-            if (!_graphReady) return;
+            if (!_graphReady || _stopped) return;
 
             AnimationClip clip = MoveClip(moveIndex);
             if (clip == null)
@@ -135,6 +139,17 @@ namespace Rpg.Combat
 
             _playingMove = true;
             Play(clip);
+        }
+
+        /// <summary>Ferma l'animazione e la blocca sull'ultima posa (usato quando il personaggio cade KO).</summary>
+        public void StopAnimation()
+        {
+            _stopped = true;
+            _playingMove = false;
+            _clip = null;
+
+            // Senza clip del CharacterAnimator l'idle arriva dall'Animator originale: lo spengo.
+            if (!_graphReady && animator != null) animator.enabled = false;
         }
 
         private AnimationClip MoveClip(int index)

@@ -92,7 +92,7 @@ MonoBehaviour:
     EffectChance: 100
     EffectTurns: 0
     Cooldown: 0
-    Sfx: {fileID: 0}
+    Sfx: {fileID: 8300000, guid: a2da093c17cdcf54f913553829a3efca, type: 3}
   - Name: Insatiable
     Power: 0
     TargetTeam: 1

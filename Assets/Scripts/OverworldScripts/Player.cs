@@ -114,6 +114,12 @@ public class Player : MonoBehaviour
     {
         isTransitioning = true;
 
+        // La musica sfuma insieme alla transizione: stessa durata dello scorrimento del pannello.
+        float fadeSeconds = transitionPanel != null
+            ? Mathf.Abs(transitionPanel.anchoredPosition.x) / Mathf.Max(1f, transitionSpeed)
+            : 0.5f;
+        if (OverworldMusic.Instance != null) OverworldMusic.Instance.FadeOut(fadeSeconds);
+
         if (transitionPanel != null)
         {
             transitionPanel.anchoredPosition = new Vector2(TRANSITION_PANEL_START, 0);

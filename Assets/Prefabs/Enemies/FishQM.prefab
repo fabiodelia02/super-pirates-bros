@@ -92,7 +92,7 @@ MonoBehaviour:
     EffectChance: 100
     EffectTurns: 1
     Cooldown: 0
-    Sfx: {fileID: 0}
+    Sfx: {fileID: 8300000, guid: 262aac977ee06bf43b0559267dfef80e, type: 3}
   - Name: Toxic Spit
     Power: 50
     TargetTeam: 0
@@ -102,7 +102,7 @@ MonoBehaviour:
     EffectChance: 100
     EffectTurns: 2
     Cooldown: 0
-    Sfx: {fileID: 0}
+    Sfx: {fileID: 8300000, guid: 442e41dcab1739447816c64dd3578810, type: 3}
 --- !u!114 &7913703178128332310
 MonoBehaviour:
   m_ObjectHideFlags: 0

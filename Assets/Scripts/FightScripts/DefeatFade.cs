@@ -87,6 +87,14 @@ namespace Rpg.Combat
             _fading = true;
             _running++;
 
+            // La dissolvenza parte solo quando il personaggio e' caduto a terra.
+            Knockdown knockdown = GetComponent<Knockdown>();
+            while (knockdown != null && knockdown.IsBound && !knockdown.IsDown)
+            {
+                knockdown.StartFall();
+                yield return null;
+            }
+
             PrepareTransparency();
 
             if (fadeSeconds > 0f)

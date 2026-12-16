@@ -89,16 +89,20 @@ MonoBehaviour:
     TargetScope: 0
     Effect: 2
     EffectPercent: -50
+    EffectChance: 100
     EffectTurns: 3
     Cooldown: 0
+    Sfx: {fileID: 8300000, guid: b499a80b2c948154f955dc8bb594e446, type: 3}
   - Name: Boarding
     Power: 0
     TargetTeam: 0
     TargetScope: 1
     Effect: 2
     EffectPercent: -20
+    EffectChance: 100
     EffectTurns: 3
     Cooldown: 3
+    Sfx: {fileID: 0}
 --- !u!114 &6613145899694143359
 MonoBehaviour:
   m_ObjectHideFlags: 0

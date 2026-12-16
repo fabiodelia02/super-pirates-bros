@@ -14,6 +14,9 @@ namespace Rpg.Combat
         private Quaternion _baseRotation;
         private Coroutine _routine;
 
+        /// <summary>True mentre lo shake e' in corso.</summary>
+        public bool IsShaking { get { return _routine != null; } }
+
         private void Awake()
         {
             _baseRotation = transform.localRotation;

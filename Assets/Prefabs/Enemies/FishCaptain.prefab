@@ -92,7 +92,7 @@ MonoBehaviour:
     EffectChance: 35
     EffectTurns: 100
     Cooldown: 0
-    Sfx: {fileID: 0}
+    Sfx: {fileID: 8300000, guid: 730cdaa0f0d5a3e47ad83eebe5c5c067, type: 3}
   - Name: Bloodlust
     Power: 0
     TargetTeam: 1

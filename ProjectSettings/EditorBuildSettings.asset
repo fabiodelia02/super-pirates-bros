@@ -5,7 +5,7 @@ EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Scenes:
-  - enabled: 1
+  - enabled: 0
     path: "Assets/Scenes/MainMen\xF9.unity"
     guid: b02e988baec68f448aa17a2bb9443a38
   - enabled: 1
@@ -16,9 +16,9 @@ EditorBuildSettings:
     guid: 99c9720ab356a0642a771bea13969a05
   - enabled: 1
     path: Assets/Scenes/FightScene2.unity
-    guid: b5d03d1a65310f44a831990407157e4b
+    guid: a6f2dd661dcc66a4a80842cbe12a786b
   - enabled: 1
     path: Assets/Scenes/FightScene3.unity
-    guid: a6f2dd661dcc66a4a80842cbe12a786b
+    guid: b5d03d1a65310f44a831990407157e4b
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
