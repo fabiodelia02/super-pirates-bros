@@ -130,6 +130,7 @@ namespace Rpg.Combat
                 await AnnounceOutcomeAsync();
 
                 if (Winner == Team.Player && returnToWorldMapOnVictory) StartCoroutine(ReturnToWorldMap());
+                else if (Winner != Team.Player) ShowDefeatMenu();
             }
             catch (Exception exception)
             {
@@ -139,6 +140,13 @@ namespace Rpg.Combat
             {
                 IsRunning = false;
             }
+        }
+
+        private void ShowDefeatMenu()
+        {
+            DefeatMenu menu = FindAnyObjectByType<DefeatMenu>();
+            if (menu == null) menu = new GameObject("DefeatMenu").AddComponent<DefeatMenu>();
+            menu.Show();
         }
 
         private async Task<Team?> RunAsync(List<Combatant> combatants)
@@ -212,8 +220,13 @@ namespace Rpg.Combat
                 usedIds.Add(id);
 
                 StatBlock stats = new StatBlock(cube.MaxHp, cube.Attack, cube.Defense, cube.Speed);
-                Combatant combatant = new Combatant(id, cube.DisplayName, cube.Team, stats, cube.Growth, cube.Level, cube.Moves);
+                int level = cube.Team == Team.Player ? CharacterProgression.LoadLevel(id, cube.Level) : cube.Level;
+                Combatant combatant = new Combatant(id, cube.DisplayName, cube.Team, stats, cube.Growth, level, cube.Moves);
                 combatants.Add(combatant);
+
+                Knockdown knockdown = cube.GetComponent<Knockdown>();
+                if (knockdown == null) knockdown = cube.gameObject.AddComponent<Knockdown>();
+                knockdown.Bind(combatant);
 
                 DefeatFade fade = cube.GetComponent<DefeatFade>();
                 if (fade != null) fade.Bind(combatant);
@@ -313,7 +326,8 @@ namespace Rpg.Combat
         private static Combatant Build(CombatantSetup setup, string id, Team team)
         {
             StatBlock stats = new StatBlock(setup.MaxHp, setup.Attack, setup.Defense, setup.Speed);
-            return new Combatant(id, setup.Name, team, stats, setup.Growth, setup.Level, setup.Moves);
+            int level = team == Team.Player ? CharacterProgression.LoadLevel(id, setup.Level) : setup.Level;
+            return new Combatant(id, setup.Name, team, stats, setup.Growth, level, setup.Moves);
         }
 
         /// <summary>Richiesta di input: il menu mostra le caselle e chiama SubmitPlayerAction.</summary>
@@ -433,6 +447,8 @@ namespace Rpg.Combat
             if (Battle == null) return;
 
             IReadOnlyList<Combatant> combatants = Battle.Context.Combatants;
+            bool victoryStarted = false;
+
             for (int i = 0; i < combatants.Count; i++)
             {
                 Combatant combatant = combatants[i];
@@ -440,12 +456,21 @@ namespace Rpg.Combat
 
                 StatGrowth growth = combatant.Growth;
                 combatant.LevelUp();
+                CharacterProgression.SaveLevel(combatant.Id, combatant.Level);
 
                 string message = string.Format(
                     "{0} reaches level {1}!   +{2} HP    +{3} ATK    +{4} DEF    +{5} SPD",
                     combatant.Name, combatant.Level, growth.MaxHp, growth.Attack, growth.Defense, growth.Speed);
 
-                await messageView.ShowAsync(message);
+                Task messageTask = messageView.ShowAsync(message);
+
+                if (!victoryStarted)
+                {
+                    victoryStarted = true;
+                    if (BattleMusic.Instance != null) BattleMusic.Instance.PlayVictory();
+                }
+
+                await messageTask;
             }
         }
 
@@ -471,6 +496,8 @@ namespace Rpg.Combat
                 Debug.LogWarning("[Battle] Vittoria, ma 'World Map Scene Name' e' vuoto: nessun cambio scena.");
                 yield break;
             }
+
+            if (BattleMusic.Instance != null) BattleMusic.Instance.FadeOut(0.45f);
 
             BattleIntro intro = BattleIntro.Instance;
             if (intro != null) yield return intro.SlideIn();

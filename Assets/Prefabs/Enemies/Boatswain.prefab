@@ -89,16 +89,20 @@ MonoBehaviour:
     TargetScope: 0
     Effect: 0
     EffectPercent: 0
+    EffectChance: 100
     EffectTurns: 0
     Cooldown: 0
+    Sfx: {fileID: 8300000, guid: de6310ab582aec345b158f49031f7b9d, type: 3}
   - Name: Tar
     Power: 0
     TargetTeam: 0
     TargetScope: 1
     Effect: 8
     EffectPercent: -50
+    EffectChance: 100
     EffectTurns: 2
     Cooldown: 2
+    Sfx: {fileID: 0}
 --- !u!114 &2496562505187481731
 MonoBehaviour:
   m_ObjectHideFlags: 0

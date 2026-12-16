@@ -92,7 +92,7 @@ MonoBehaviour:
     EffectChance: 100
     EffectTurns: 0
     Cooldown: 0
-    Sfx: {fileID: 0}
+    Sfx: {fileID: 8300000, guid: 210247b19c6405946836c54902083bea, type: 3}
   - Name: Tentacle Snack
     Power: 0
     TargetTeam: 1
@@ -102,7 +102,7 @@ MonoBehaviour:
     EffectChance: 100
     EffectTurns: 0
     Cooldown: 0
-    Sfx: {fileID: 0}
+    Sfx: {fileID: 8300000, guid: a2da093c17cdcf54f913553829a3efca, type: 3}
 --- !u!114 &4456595561933752075
 MonoBehaviour:
   m_ObjectHideFlags: 0

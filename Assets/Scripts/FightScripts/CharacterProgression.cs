@@ -58,6 +58,30 @@ namespace Rpg.Combat
         Self
     }
 
+    /// <summary>Progressione permanente tra le scene: salva in PlayerPrefs il livello raggiunto da ogni personaggio.</summary>
+    public static class CharacterProgression
+    {
+        private const string LevelKeyPrefix = "progression.level.";
+
+        /// <summary>Livello salvato per l'id, oppure quello di scena se non esiste un salvataggio.</summary>
+        public static int LoadLevel(string id, int fallbackLevel)
+        {
+            int fallback = Math.Max(1, fallbackLevel);
+            if (string.IsNullOrEmpty(id)) return fallback;
+
+            int saved = PlayerPrefs.GetInt(LevelKeyPrefix + id, 0);
+            return saved > 0 ? saved : fallback;
+        }
+
+        /// <summary>Salva il livello raggiunto, cosi' le fight successive ripartono da li' e i bonus restano.</summary>
+        public static void SaveLevel(string id, int level)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            PlayerPrefs.SetInt(LevelKeyPrefix + id, Math.Max(1, level));
+            PlayerPrefs.Save();
+        }
+    }
+
     /// <summary>Una mossa: nome, potenza, bersagli, effetto e cooldown usati dal menu e dall'AttackAction.</summary>
     [Serializable]
     public sealed class MoveDefinition

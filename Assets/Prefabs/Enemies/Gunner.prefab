@@ -68,16 +68,20 @@ MonoBehaviour:
     TargetScope: 0
     Effect: 0
     EffectPercent: 0
+    EffectChance: 100
     EffectTurns: 0
     Cooldown: 0
+    Sfx: {fileID: 8300000, guid: d6ceefba437ea034db7912ca5a80a0b7, type: 3}
   - Name: Quickshot
     Power: 20
     TargetTeam: 0
     TargetScope: 0
     Effect: 0
     EffectPercent: 0
+    EffectChance: 100
     EffectTurns: 0
     Cooldown: 0
+    Sfx: {fileID: 8300000, guid: c0e04d7b7b4c4924da8af91edd720e59, type: 3}
 --- !u!114 &214542917457131833
 MonoBehaviour:
   m_ObjectHideFlags: 0

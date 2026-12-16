@@ -31,6 +31,12 @@ public class PauseManager : MonoBehaviour
 
     void Update()
     {
+        if (Rpg.Combat.DefeatMenu.IsOpen)
+        {
+            BlockInputThisFrame = true;
+            return;
+        }
+
         BlockInputThisFrame = isPaused;
 
         if (Input.GetKeyDown(KeyCode.Escape))

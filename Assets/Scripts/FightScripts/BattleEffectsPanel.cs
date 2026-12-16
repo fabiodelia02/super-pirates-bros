@@ -179,21 +179,21 @@ namespace Rpg.Combat
             return lines;
         }
 
-        /// <summary>Somma dei modificatori percentuali attivi, come fa Combatant.GetStat.</summary>
+        /// <summary>Modificatori percentuali attivi moltiplicati tra loro, come fa Combatant.GetStat.</summary>
         private static int GetNetPercent(Combatant actor, StatType stat)
         {
-            float percent = 0f;
+            float multiplier = 1f;
             for (int i = 0; i < actor.Effects.Count; i++)
             {
                 StatusEffect effect = actor.Effects[i];
                 for (int m = 0; m < effect.Modifiers.Count; m++)
                 {
                     StatModifier modifier = effect.Modifiers[m];
-                    if (modifier.Stat == stat) percent += modifier.Percent;
+                    if (modifier.Stat == stat) multiplier *= 1f + modifier.Percent;
                 }
             }
 
-            return Mathf.RoundToInt(percent * 100f);
+            return Mathf.RoundToInt((multiplier - 1f) * 100f);
         }
 
         private static string FormatSigned(int value)
