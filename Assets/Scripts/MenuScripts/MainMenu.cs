@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Rpg.EndScene;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -21,22 +22,19 @@ namespace Rpg.Menu
         private static readonly Color FallbackBackgroundColor = new Color(0.11f, 0.19f, 0.32f, 1f);
 
         private const string OverworldControls =
-            "Left click on a level - Move ship\n" +
-            "Enter - Enter the fight\n" +
-            "Esc - Pause / resume\n" +
-            "W / S - Pause menu selection\n" +
-            "Enter - Confirm\n" +
-            "Mouse - Hover and click";
-
+            "Left click on a level: move the ship\n" +
+            "Enter: start the fight\n" +
+            "Esc: pause \n\n";
+            
+            
         private const string FightControls =
-            "W / S or Up / Down - Choose action, move, target\n" +
-            "Enter - Confirm\n" +
-            "Backspace - Back\n" +
-            "Esc - Pause / resume\n" +
-            "Mouse - Hover and click in pause menu";
+            "W / S or Up / Down: choose action, move, target\n" +
+            "Enter: confirm\n" +
+            "Backspace: go back\n" +
+            "Esc: pause\n\n";
 
         private readonly List<RaycastResult> _raycastResults = new List<RaycastResult>();
-        private readonly Image[] _mainButtons = new Image[4];
+        private readonly Image[] _mainButtons = new Image[5];
 
         private RectTransform _canvasRect;
         private RectTransform _backgroundRect;
@@ -45,7 +43,10 @@ namespace Rpg.Menu
         private float _backgroundAspect = 1f;
         private GameObject _menuPanel;
         private GameObject _controlsPanel;
+        private GameObject _creditsPanel;
         private AudioSource _musicSource;
+        private bool _creditsUnlocked;
+        private bool _creditsOpen;
 
         private int _mainIndex;
         private bool _controlsOpen;
@@ -55,6 +56,7 @@ namespace Rpg.Menu
         {
             Time.timeScale = 1f;
             AudioListener.pause = false;
+            _creditsUnlocked = PlayerPrefs.GetInt("creditsUnlocked", 0) == 1;
 
             Build();
             UpdateMainVisuals();
@@ -109,6 +111,12 @@ namespace Rpg.Menu
                 return;
             }
 
+            if (_creditsOpen)
+            {
+                UpdateCreditsInput();
+                return;
+            }
+
             ApplyHover();
             UpdateMainInput();
         }
@@ -123,16 +131,26 @@ namespace Rpg.Menu
             }
         }
 
+        private void UpdateCreditsInput()
+        {
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Backspace)
+                || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)
+                || Input.GetKeyDown(KeyCode.Space))
+            {
+                CloseCredits();
+            }
+        }
+
         private void UpdateMainInput()
         {
             if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow))
             {
-                _mainIndex = (_mainIndex - 1 + _mainButtons.Length) % _mainButtons.Length;
+                _mainIndex = NextActiveMainIndex(_mainIndex, -1);
                 UpdateMainVisuals();
             }
             else if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow))
             {
-                _mainIndex = (_mainIndex + 1) % _mainButtons.Length;
+                _mainIndex = NextActiveMainIndex(_mainIndex, 1);
                 UpdateMainVisuals();
             }
 
@@ -141,6 +159,7 @@ namespace Rpg.Menu
                 if (_mainIndex == 0) StartGame();
                 else if (_mainIndex == 1) OpenOptions();
                 else if (_mainIndex == 2) OpenControls();
+                else if (_mainIndex == 3 && _creditsUnlocked) OpenCredits();
                 else QuitGame();
             }
         }
@@ -227,15 +246,47 @@ namespace Rpg.Menu
             _controlsPanel.SetActive(false);
         }
 
+        private void OpenCredits()
+        {
+            ClearSelection();
+            _creditsOpen = true;
+            if (_menuPanel != null) _menuPanel.SetActive(false);
+            if (_creditsPanel != null) _creditsPanel.SetActive(true);
+        }
+
+        private void CloseCredits()
+        {
+            ClearSelection();
+            _creditsOpen = false;
+            if (_creditsPanel != null) _creditsPanel.SetActive(false);
+            if (_menuPanel != null) _menuPanel.SetActive(true);
+        }
+
         private static void ClearSelection()
         {
             if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         }
 
+        private int NextActiveMainIndex(int from, int direction)
+        {
+            int count = _mainButtons.Length;
+            int i = from;
+            for (int step = 0; step < count; step++)
+            {
+                i = (i + direction + count) % count;
+                if (_mainButtons[i] != null && _mainButtons[i].gameObject.activeInHierarchy)
+                    return i;
+            }
+            return from;
+        }
+
         private void UpdateMainVisuals()
         {
             for (int i = 0; i < _mainButtons.Length; i++)
+            {
+                if (_mainButtons[i] == null) continue;
                 _mainButtons[i].color = i == _mainIndex ? SelectedColor : NormalColor;
+            }
         }
 
         private void Build()
@@ -262,6 +313,33 @@ namespace Rpg.Menu
             BuildBackground(canvasGo.transform);
             BuildMenuPanel(canvasGo.transform);
             BuildControlsPanel(canvasGo.transform);
+            BuildCreditsPanel(canvasGo.transform);
+        }
+
+        private void BuildCreditsPanel(Transform parent)
+        {
+            _creditsPanel = CreateUiObject("CreditsPanel", parent, typeof(RectTransform));
+            RectTransform rootRect = (RectTransform)_creditsPanel.transform;
+            Stretch(rootRect);
+            _creditsPanel.SetActive(false);
+
+            Text body = CreateText(rootRect, "CreditsText", EndSceneCredits.CreditsText, 34, TextAnchor.MiddleCenter);
+            RectTransform bodyRect = (RectTransform)body.transform;
+            Stretch(bodyRect);
+            bodyRect.offsetMin = new Vector2(80f, 80f);
+            bodyRect.offsetMax = new Vector2(-80f, -80f);
+            body.supportRichText = true;
+            body.lineSpacing = 1.3f;
+            body.raycastTarget = false;
+
+            Text hint = CreateText(rootRect, "Hint", "Press Backspace to return", 20, TextAnchor.LowerCenter);
+            RectTransform hintRect = (RectTransform)hint.transform;
+            hintRect.anchorMin = new Vector2(0.5f, 0f);
+            hintRect.anchorMax = new Vector2(0.5f, 0f);
+            hintRect.pivot = new Vector2(0.5f, 0f);
+            hintRect.anchoredPosition = new Vector2(0f, 24f);
+            hintRect.sizeDelta = new Vector2(600f, 30f);
+            hint.color = new Color(1f, 1f, 1f, 0.6f);
         }
 
         private void BuildBackground(Transform parent)
@@ -305,7 +383,15 @@ namespace Rpg.Menu
             _mainButtons[0] = CreateButton(panelRect, "StartButton", "START GAME", 144f, StartGame);
             _mainButtons[1] = CreateButton(panelRect, "OptionsButton", "OPTIONS", 48f, OpenOptions);
             _mainButtons[2] = CreateButton(panelRect, "ControlsButton", "CONTROLS", -48f, OpenControls);
-            _mainButtons[3] = CreateButton(panelRect, "QuitButton", "QUIT", -144f, QuitGame);
+            if (_creditsUnlocked)
+            {
+                _mainButtons[3] = CreateButton(panelRect, "CreditsButton", "CREDITS", -144f, OpenCredits);
+                _mainButtons[4] = CreateButton(panelRect, "QuitButton", "QUIT", -240f, QuitGame);
+            }
+            else
+            {
+                _mainButtons[3] = CreateButton(panelRect, "QuitButton", "QUIT", -144f, QuitGame);
+            }
         }
 
         private void BuildControlsPanel(Transform parent)
@@ -322,28 +408,25 @@ namespace Rpg.Menu
 
             GameObject windowGo = CreateUiObject("ControlsWindow", rootRect, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
             RectTransform windowRect = (RectTransform)windowGo.transform;
-            SetCentered(windowRect, 0f, new Vector2(1080f, 680f));
+            SetCentered(windowRect, 0f, new Vector2(1240f, 760f));
             Image window = windowGo.GetComponent<Image>();
             window.color = WindowColor;
             window.raycastTarget = true;
 
-            Text title = CreateText(windowRect, "Title", "CONTROLS", 34, TextAnchor.MiddleCenter);
+            Text title = CreateText(windowRect, "Title", "CONTROLS", 40, TextAnchor.MiddleCenter);
             RectTransform titleRect = (RectTransform)title.transform;
             titleRect.anchorMin = new Vector2(0.5f, 1f);
             titleRect.anchorMax = new Vector2(0.5f, 1f);
             titleRect.pivot = new Vector2(0.5f, 1f);
-            titleRect.anchoredPosition = new Vector2(0f, -24f);
-            titleRect.sizeDelta = new Vector2(700f, 44f);
+            titleRect.anchoredPosition = new Vector2(0f, -28f);
+            titleRect.sizeDelta = new Vector2(900f, 52f);
             title.fontStyle = FontStyle.Bold;
 
-            CreateControlsColumn(windowRect, "OVERWORLD", OverworldControls, -255f);
-            CreateControlsColumn(windowRect, "FIGHT", FightControls, 255f);
+            CreateControlsColumn(windowRect, "OVERWORLD", OverworldControls, -310f);
+            CreateControlsColumn(windowRect, "FIGHT", FightControls, 310f);
 
-            Text footer = CreateText(windowRect, "Footer", "All menus: W / S or arrows to move, A / D on volume, Enter to confirm, Esc to go back, mouse to hover and click.", 20, TextAnchor.MiddleCenter);
-            SetCentered((RectTransform)footer.transform, -195f, new Vector2(1020f, 30f));
-
-            Image backButton = CreateButton(windowRect, "BackButton", "BACK", -270f, CloseControls);
-            ((RectTransform)backButton.transform).sizeDelta = new Vector2(320f, 64f);
+            Image backButton = CreateButton(windowRect, "BackButton", "BACK", -320f, CloseControls);
+            ((RectTransform)backButton.transform).sizeDelta = new Vector2(360f, 72f);
             backButton.color = SelectedColor;
 
             _controlsPanel.SetActive(false);
@@ -351,16 +434,16 @@ namespace Rpg.Menu
 
         private void CreateControlsColumn(RectTransform parent, string header, string lines, float x)
         {
-            Text headerText = CreateText(parent, header + "Header", header, 26, TextAnchor.MiddleCenter);
-            SetCentered((RectTransform)headerText.transform, 215f, new Vector2(420f, 40f));
-            ((RectTransform)headerText.transform).anchoredPosition = new Vector2(x, 215f);
+            Text headerText = CreateText(parent, header + "Header", header, 30, TextAnchor.MiddleCenter);
+            SetCentered((RectTransform)headerText.transform, 250f, new Vector2(520f, 46f));
+            ((RectTransform)headerText.transform).anchoredPosition = new Vector2(x, 250f);
             headerText.fontStyle = FontStyle.Bold;
             headerText.color = SelectedColor;
 
-            Text body = CreateText(parent, header + "Body", lines, 23, TextAnchor.UpperLeft);
-            SetCentered((RectTransform)body.transform, 20f, new Vector2(420f, 340f));
-            ((RectTransform)body.transform).anchoredPosition = new Vector2(x, 20f);
-            body.lineSpacing = 1.25f;
+            Text body = CreateText(parent, header + "Body", lines, 25, TextAnchor.UpperLeft);
+            SetCentered((RectTransform)body.transform, 10f, new Vector2(520f, 420f));
+            ((RectTransform)body.transform).anchoredPosition = new Vector2(x, 10f);
+            body.lineSpacing = 1.4f;
         }
 
         private Image CreateButton(Transform parent, string name, string label, float y, UnityEngine.Events.UnityAction onClick)
