@@ -5,13 +5,15 @@ using UnityEngine.SceneManagement;
 public class Player : MonoBehaviour
 {
     float speed = 10;
-    Vector3[] waypoints = new Vector3[4];
+    Vector3[] waypoints = new Vector3[5];
     int currentWaypoint = 0;
     Vector3 targetPosition;
     bool isMoving = false;
     bool isTransitioning = false;
     int finalWaypoint = -1;
+    int endWaypoint = -1;
     const int TRANSITION_PANEL_START = 2200;
+    const string EndSceneName = "EndScene";
 
     static int lastCompletedLevel = 0; //il livello appena completato diventa il waypoint di ritorno
     static bool returningFromFight = false;
@@ -34,6 +36,17 @@ public class Player : MonoBehaviour
         waypoints[1] = GetLevelPosition("Level1");
         waypoints[2] = GetLevelPosition("Level2");
         waypoints[3] = GetLevelPosition("Level3");
+
+        Transform endObject = FindEndSceneObject();
+        if (endObject != null)
+        {
+            endWaypoint = 4;
+            waypoints[endWaypoint] = new Vector3(endObject.position.x, transform.position.y, endObject.position.z);
+        }
+        else
+        {
+            endWaypoint = -1;
+        }
 
         // Ogni volta che si parte da zero (nuova partita o Play diretto sulla WorldMap) si riparte dai valori base.
         if (!returningFromFight)
@@ -102,6 +115,23 @@ public class Player : MonoBehaviour
         return transform.position;
     }
 
+    static bool IsEndSceneName(string objectName)
+    {
+        if (string.IsNullOrEmpty(objectName)) return false;
+        string normalized = objectName.Replace(" ", string.Empty).ToLowerInvariant();
+        return normalized == "endscene";
+    }
+
+    static Transform FindEndSceneObject()
+    {
+        Transform[] all = FindObjectsByType<Transform>(FindObjectsInactive.Exclude);
+        for (int i = 0; i < all.Length; i++)
+        {
+            if (IsEndSceneName(all[i].name)) return all[i];
+        }
+        return null;
+    }
+
     void Update()
     {
         if (PauseManager.isPaused || isTransitioning) return;
@@ -135,11 +165,18 @@ public class Player : MonoBehaviour
             }
         }
 
+        // Arrivo all'object finale: la transizione parte da sola e carica EndScene.
+        if (!isMoving && endWaypoint > 0 && currentWaypoint == endWaypoint)
+        {
+            StartCoroutine(SlideAndLoad(EndSceneName, 0));
+            return;
+        }
+
         //  avvia la fight del waypoint su cui sei
-        if (!isMoving && currentWaypoint > 0 && !levelsCompleted[currentWaypoint]
+        if (!isMoving && currentWaypoint > 0 && currentWaypoint < LevelCount && !levelsCompleted[currentWaypoint]
             && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
         {
-            StartCoroutine(SlideAndLoad());
+            StartCoroutine(SlideAndLoad("FightScene" + currentWaypoint, currentWaypoint));
         }
     }
 
@@ -162,7 +199,8 @@ public class Player : MonoBehaviour
     bool CanMoveTo(int targetWaypoint)
     {
         // Andare avanti richiede che i livelli attraversati siano gia' completati, come con i vecchi tasti.
-        for (int i = currentWaypoint; i < targetWaypoint; i++)
+        int lastLevel = Mathf.Min(targetWaypoint, LevelCount - 1);
+        for (int i = currentWaypoint; i < lastLevel; i++)
         {
             if (i > 0 && !levelsCompleted[i]) return false;
         }
@@ -183,11 +221,22 @@ public class Player : MonoBehaviour
             case "Level1": return 1;
             case "Level2": return 2;
             case "Level3": return 3;
-            default: return -1;
         }
+
+        if (endWaypoint > 0)
+        {
+            Transform t = hit.collider.transform;
+            while (t != null)
+            {
+                if (IsEndSceneName(t.name)) return endWaypoint;
+                t = t.parent;
+            }
+        }
+
+        return -1;
     }
 
-    IEnumerator SlideAndLoad()
+    IEnumerator SlideAndLoad(string sceneName, int completedLevel)
     {
         isTransitioning = true;
 
@@ -216,9 +265,16 @@ public class Player : MonoBehaviour
             yield return new WaitForSeconds(PauseManager.sceneLoadDelay);
         }
 
-        lastCompletedLevel = currentWaypoint; // waypoint 1..3 = FightScene1..3
-        returningFromFight = true;
-        SceneManager.LoadScene("FightScene" + currentWaypoint);
+        if (completedLevel > 0)
+        {
+            lastCompletedLevel = completedLevel; // waypoint 1..3 = FightScene1..3
+            returningFromFight = true;
+        }
+        else
+        {
+            returningFromFight = false;
+        }
+        SceneManager.LoadScene(sceneName);
     }
 
     IEnumerator SlideOpen()

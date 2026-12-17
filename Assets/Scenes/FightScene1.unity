@@ -256,7 +256,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7622245505566087514, guid: c2fa910de3721554fb0b3283e41cba11, type: 3}
       propertyPath: attack
-      value: 1000
+      value: 36
       objectReference: {fileID: 0}
     - target: {fileID: 7622245505566087514, guid: c2fa910de3721554fb0b3283e41cba11, type: 3}
       propertyPath: growth.MaxHp
@@ -1437,7 +1437,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7144521761438769188, guid: b42bc870694a1be4ca6308c89a008e2d, type: 3}
       propertyPath: attack
-      value: 1000
+      value: 45
+      objectReference: {fileID: 0}
+    - target: {fileID: 7144521761438769188, guid: b42bc870694a1be4ca6308c89a008e2d, type: 3}
+      propertyPath: growth.Attack
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7144521761438769188, guid: b42bc870694a1be4ca6308c89a008e2d, type: 3}
       propertyPath: moves.Array.data[1].EffectChance
@@ -2830,7 +2834,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1191608479114255833, guid: 2e28e479919b6a148af8d92895108890, type: 3}
       propertyPath: attack
-      value: 1000
+      value: 27
+      objectReference: {fileID: 0}
+    - target: {fileID: 1191608479114255833, guid: 2e28e479919b6a148af8d92895108890, type: 3}
+      propertyPath: growth.Attack
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 1191608479114255833, guid: 2e28e479919b6a148af8d92895108890, type: 3}
       propertyPath: moves.Array.data[0].Sfx

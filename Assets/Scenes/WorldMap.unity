@@ -483,6 +483,87 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &692158336
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2189199538377375378, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 22.86
+      objectReference: {fileID: 0}
+    - target: {fileID: 2189199538377375378, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0.05
+      objectReference: {fileID: 0}
+    - target: {fileID: 2189199538377375378, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -18.95
+      objectReference: {fileID: 0}
+    - target: {fileID: 2189199538377375378, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2189199538377375378, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2189199538377375378, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2189199538377375378, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2189199538377375378, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2189199538377375378, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2189199538377375378, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4711908635033304338, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -7.3
+      objectReference: {fileID: 0}
+    - target: {fileID: 5111223344556677882, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 50
+      objectReference: {fileID: 0}
+    - target: {fileID: 5111223344556677882, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 50
+      objectReference: {fileID: 0}
+    - target: {fileID: 5111223344556677882, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 50
+      objectReference: {fileID: 0}
+    - target: {fileID: 5345736872430741416, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5895376036509379412, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -7.1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8911324607024456058, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
+      propertyPath: m_Name
+      value: EndScene
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
 --- !u!1 &749935680
 GameObject:
   m_ObjectHideFlags: 0
@@ -1900,8 +1981,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d94a1f3c7e5b4d2fa8c6e1b3f9d2a7c4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::OverworldMusic
-  music: {fileID: 8300000, guid: baa3e1f898be7994f8cb49eab7566047, type: 3}
-  volume: 0.5
+  music: {fileID: 8300000, guid: 9b95387fe02ba7242a8255982c1c9f97, type: 3}
+  volume: 0.25
+  ambientMusic: {fileID: 8300000, guid: baa3e1f898be7994f8cb49eab7566047, type: 3}
+  ambientVolume: 0.5
 --- !u!1 &1888888300
 GameObject:
   m_ObjectHideFlags: 0
@@ -2249,6 +2332,7 @@ SceneRoots:
   - {fileID: 603755556}
   - {fileID: 1089211109}
   - {fileID: 2956334488574637569}
+  - {fileID: 692158336}
   - {fileID: 11454447}
   - {fileID: 1998187270}
   - {fileID: 1490191771}

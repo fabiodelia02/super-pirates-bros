@@ -34,6 +34,20 @@ public class LevelIndicators : MonoBehaviour
             if (shown != null) FitToLevel(levelObj.transform, shown);
         }
 
+        // EndScene e' un duplicato di Level1: sistemo i suoi indicatori come gli altri livelli.
+        GameObject endObj = GameObject.Find("EndScene");
+        if (endObj != null)
+        {
+            Transform red = EnsureIndicator(endObj.transform, "LevelIndicator_Red", redModel);
+            Transform blue = EnsureIndicator(endObj.transform, "LevelIndicator_Blue", blueModel);
+
+            bool unlocked = Player.IsLevelCompleted(1) && Player.IsLevelCompleted(2) && Player.IsLevelCompleted(3);
+
+            if (red != null) red.gameObject.SetActive(unlocked);
+            if (blue != null) blue.gameObject.SetActive(false);
+            if (unlocked && red != null) FitToLevel(endObj.transform, red);
+        }
+
         Debug.Log("[LevelIndicators] Modelli dei livelli aggiornati (prossimo livello: " + nextLevel + ", modello rosso: " + (redModel != null) + ", blu: " + (blueModel != null) + ").");
     }
 

@@ -6,10 +6,14 @@ public class OverworldMusic : MonoBehaviour
 {
     [SerializeField] private AudioClip music;
     [SerializeField, Range(0f, 1f)] private float volume = 0.5f;
+    [Tooltip("Secondo sottofondo opzionale: va in loop insieme alla musica principale.")]
+    [SerializeField] private AudioClip ambientMusic;
+    [SerializeField, Range(0f, 1f)] private float ambientVolume = 0.25f;
 
     public static OverworldMusic Instance { get; private set; }
 
     private AudioSource _source;
+    private AudioSource _ambientSource;
     private Coroutine _fade;
 
     private void Awake()
@@ -21,8 +25,16 @@ public class OverworldMusic : MonoBehaviour
 
         _source.playOnAwake = false;
         _source.loop = true;
+        _source.spatialBlend = 0f;
         _source.volume = volume;
         _source.clip = music;
+
+        _ambientSource = gameObject.AddComponent<AudioSource>();
+        _ambientSource.playOnAwake = false;
+        _ambientSource.loop = true;
+        _ambientSource.spatialBlend = 0f;
+        _ambientSource.volume = ambientVolume;
+        _ambientSource.clip = ambientMusic;
 
         if (music == null)
         {
@@ -37,14 +49,16 @@ public class OverworldMusic : MonoBehaviour
 
     private void Start()
     {
-        if (music == null) return;
-        _source.Play();
+        if (music != null) _source.Play();
+        if (ambientMusic != null) _ambientSource.Play();
     }
 
     /// <summary>Sfuma e ferma la musica in 'seconds' secondi.</summary>
     public void FadeOut(float seconds)
     {
-        if (_source == null || !_source.isPlaying) return;
+        bool mainPlaying = _source != null && _source.isPlaying;
+        bool ambientPlaying = _ambientSource != null && _ambientSource.isPlaying;
+        if (!mainPlaying && !ambientPlaying) return;
 
         if (_fade != null) StopCoroutine(_fade);
         _fade = StartCoroutine(FadeRoutine(Mathf.Max(0f, seconds)));
@@ -52,18 +66,35 @@ public class OverworldMusic : MonoBehaviour
 
     private IEnumerator FadeRoutine(float seconds)
     {
-        float startVolume = _source.volume;
+        float startVolume = _source != null ? _source.volume : 0f;
+        float startAmbientVolume = _ambientSource != null ? _ambientSource.volume : 0f;
         float elapsed = 0f;
 
-        while (elapsed < seconds && _source.isPlaying)
+        while (elapsed < seconds && ((_source != null && _source.isPlaying) || (_ambientSource != null && _ambientSource.isPlaying)))
         {
             elapsed += Time.deltaTime;
-            _source.volume = Mathf.Lerp(startVolume, 0f, Mathf.Clamp01(elapsed / seconds));
+            float t = Mathf.Clamp01(elapsed / seconds);
+            if (_source != null) _source.volume = Mathf.Lerp(startVolume, 0f, t);
+            if (_ambientSource != null) _ambientSource.volume = Mathf.Lerp(startAmbientVolume, 0f, t);
             yield return null;
         }
 
-        _source.volume = 0f;
-        _source.Stop();
+        StopAll();
         _fade = null;
+    }
+
+    private void StopAll()
+    {
+        if (_source != null)
+        {
+            _source.volume = 0f;
+            _source.Stop();
+        }
+
+        if (_ambientSource != null)
+        {
+            _ambientSource.volume = 0f;
+            _ambientSource.Stop();
+        }
     }
 }

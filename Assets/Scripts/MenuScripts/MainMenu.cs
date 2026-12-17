@@ -11,6 +11,8 @@ namespace Rpg.Menu
     {
         [Tooltip("Immagine di sfondo PNG/JPG: viene adattata per coprire tutto lo schermo.")]
         [SerializeField] private Texture2D background;
+        [Tooltip("Musica del menu: viene eseguita in loop nella scena.")]
+        [SerializeField] private AudioClip music;
         [SerializeField] private string firstSceneName = "WorldMap";
 
         private static readonly Color NormalColor = new Color(0.2f, 0.2f, 0.2f, 1f);
@@ -43,6 +45,7 @@ namespace Rpg.Menu
         private float _backgroundAspect = 1f;
         private GameObject _menuPanel;
         private GameObject _controlsPanel;
+        private AudioSource _musicSource;
 
         private int _mainIndex;
         private bool _controlsOpen;
@@ -60,6 +63,16 @@ namespace Rpg.Menu
         private void Start()
         {
             OptionsMenu.ApplySavedSettings();
+
+            if (music != null)
+            {
+                _musicSource = gameObject.AddComponent<AudioSource>();
+                _musicSource.clip = music;
+                _musicSource.loop = true;
+                _musicSource.playOnAwake = false;
+                _musicSource.spatialBlend = 0f;
+                _musicSource.Play();
+            }
 
             if (background == null)
                 Debug.LogWarning("[Menu] 'Background' vuoto su MainMenu: trascina un PNG/JPG nello slot per mostrare lo sfondo.");

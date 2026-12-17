@@ -383,6 +383,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Rpg.Menu.MainMenu
   background: {fileID: 0}
+  music: {fileID: 8300000, guid: e403c71021c90d948b3dcbda0cef53d8, type: 3}
   firstSceneName: WorldMap
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
