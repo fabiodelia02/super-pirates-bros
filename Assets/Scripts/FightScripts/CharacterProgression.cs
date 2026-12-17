@@ -62,6 +62,8 @@ namespace Rpg.Combat
     public static class CharacterProgression
     {
         private const string LevelKeyPrefix = "progression.level.";
+        private const string IdsKey = "progression.ids";
+        private static readonly string[] LegacyIds = { "1", "2", "3", "p0", "p1", "p2" };
 
         /// <summary>Livello salvato per l'id, oppure quello di scena se non esiste un salvataggio.</summary>
         public static int LoadLevel(string id, int fallbackLevel)
@@ -78,7 +80,37 @@ namespace Rpg.Combat
         {
             if (string.IsNullOrEmpty(id)) return;
             PlayerPrefs.SetInt(LevelKeyPrefix + id, Math.Max(1, level));
+            RegisterId(id);
             PlayerPrefs.Save();
+        }
+
+        /// <summary>Cancella tutti i livelli salvati: una nuova partita riparte dai valori dei prefab.</summary>
+        public static void ResetAll()
+        {
+            string ids = PlayerPrefs.GetString(IdsKey, string.Empty);
+            string[] split = ids.Split(',');
+            for (int i = 0; i < split.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(split[i])) PlayerPrefs.DeleteKey(LevelKeyPrefix + split[i]);
+            }
+
+            for (int i = 0; i < LegacyIds.Length; i++)
+                PlayerPrefs.DeleteKey(LevelKeyPrefix + LegacyIds[i]);
+
+            PlayerPrefs.DeleteKey(IdsKey);
+            PlayerPrefs.Save();
+        }
+
+        private static void RegisterId(string id)
+        {
+            string ids = PlayerPrefs.GetString(IdsKey, string.Empty);
+            string[] split = ids.Split(',');
+            for (int i = 0; i < split.Length; i++)
+            {
+                if (split[i] == id) return;
+            }
+
+            PlayerPrefs.SetString(IdsKey, string.IsNullOrEmpty(ids) ? id : ids + "," + id);
         }
     }
 

@@ -15,23 +15,30 @@ public class Player : MonoBehaviour
     static int lastCompletedLevel = 0; //il livello appena completato diventa il waypoint di ritorno
     static bool returningFromFight = false;
     static bool[] levelsCompleted = new bool[4];
+    public const int LevelCount = 4; // waypoint 0 = partenza + 3 livelli
 
     public RectTransform transitionPanel;
     public float transitionSpeed = 2000;
+    public float turnSpeed = 360f;
 
-    Quaternion rightRotation;
-    Quaternion leftRotation;
+    Quaternion facingOffset;
 
     void Start()
     {
-        // salva la rotazione attuale (verso destra) e calcola quella girata di 180°
-        rightRotation = transform.rotation;
-        leftRotation = Quaternion.AngleAxis(180, Vector3.up) * rightRotation;
+        // rotazione iniziale = nave rivolta verso destra (+X): da qui ricavo l'offset per puntare in qualsiasi direzione
+        facingOffset = transform.rotation * Quaternion.Inverse(Quaternion.LookRotation(Vector3.right, Vector3.up));
 
         waypoints[0] = transform.position;
         waypoints[1] = GetLevelPosition("Level1");
         waypoints[2] = GetLevelPosition("Level2");
         waypoints[3] = GetLevelPosition("Level3");
+
+        // Ogni volta che si parte da zero (nuova partita o Play diretto sulla WorldMap) si riparte dai valori base.
+        if (!returningFromFight)
+        {
+            ResetProgress();
+            Rpg.Combat.CharacterProgression.ResetAll();
+        }
 
         if (returningFromFight)
         {
@@ -56,6 +63,31 @@ public class Player : MonoBehaviour
                 transitionPanel.anchoredPosition = new Vector2(TRANSITION_PANEL_START, 0);
             }
         }
+
+    }
+
+    public static void ResetProgress()
+    {
+        lastCompletedLevel = 0;
+        returningFromFight = false;
+        for (int i = 0; i < levelsCompleted.Length; i++) levelsCompleted[i] = false;
+    }
+
+    public static bool IsLevelCompleted(int levelIndex)
+    {
+        return levelsCompleted[levelIndex];
+    }
+
+    public static int NextLevel
+    {
+        get
+        {
+            for (int i = 1; i < LevelCount; i++)
+            {
+                if (!levelsCompleted[i]) return i;
+            }
+            return 0;
+        }
     }
 
     Vector3 GetLevelPosition(string levelTag)
@@ -72,28 +104,27 @@ public class Player : MonoBehaviour
     {
         if (PauseManager.isPaused || isTransitioning) return;
 
-        if (!isMoving)
+        if (!isMoving && Input.GetMouseButtonDown(0))
         {
-            // avanza solo se il livello è completato
-            if (Input.GetKeyDown(KeyCode.D) && currentWaypoint < waypoints.Length - 1
-                && (currentWaypoint == 0 || levelsCompleted[currentWaypoint]))
+            int clickedWaypoint = GetClickedWaypoint();
+            if (clickedWaypoint > 0 && clickedWaypoint != currentWaypoint && CanMoveTo(clickedWaypoint))
             {
-                currentWaypoint++;
+                currentWaypoint = clickedWaypoint;
                 targetPosition = waypoints[currentWaypoint];
                 isMoving = true;
-                transform.rotation = rightRotation; // gira la nave destra
-            }
-            else if (Input.GetKeyDown(KeyCode.A) && currentWaypoint > 0)
-            {
-                currentWaypoint--;
-                targetPosition = waypoints[currentWaypoint];
-                isMoving = true;
-                transform.rotation = leftRotation; // gira la nave verso sinistra
             }
         }
 
         if (isMoving)
         {
+            Vector3 direction = targetPosition - transform.position;
+            direction.y = 0f;
+            if (direction.sqrMagnitude > 0.0001f)
+            {
+                Quaternion targetRotation = Quaternion.LookRotation(direction.normalized, Vector3.up) * facingOffset;
+                transform.rotation = Quaternion.RotateTowards(transform.rotation, targetRotation, turnSpeed * Time.deltaTime);
+            }
+
             transform.position = Vector3.MoveTowards(transform.position, targetPosition, speed * Time.deltaTime);
 
             if (Vector3.Distance(transform.position, targetPosition) < 0.01f)
@@ -103,10 +134,39 @@ public class Player : MonoBehaviour
             }
         }
 
-        //  avvia la fight del waypoint su cui sei 
-        if (!isMoving && currentWaypoint > 0 && !levelsCompleted[currentWaypoint] && Input.GetKeyDown(KeyCode.Space))
+        //  avvia la fight del waypoint su cui sei
+        if (!isMoving && currentWaypoint > 0 && !levelsCompleted[currentWaypoint]
+            && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter)))
         {
             StartCoroutine(SlideAndLoad());
+        }
+    }
+
+    bool CanMoveTo(int targetWaypoint)
+    {
+        // Andare avanti richiede che i livelli attraversati siano gia' completati, come con i vecchi tasti.
+        for (int i = currentWaypoint; i < targetWaypoint; i++)
+        {
+            if (i > 0 && !levelsCompleted[i]) return false;
+        }
+        return true;
+    }
+
+    int GetClickedWaypoint()
+    {
+        Camera cam = Camera.main;
+        if (cam == null) return -1;
+
+        Ray ray = cam.ScreenPointToRay(Input.mousePosition);
+        if (!Physics.Raycast(ray, out RaycastHit hit, 500f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
+            return -1;
+
+        switch (hit.collider.gameObject.name)
+        {
+            case "Level1": return 1;
+            case "Level2": return 2;
+            case "Level3": return 3;
+            default: return -1;
         }
     }
 
