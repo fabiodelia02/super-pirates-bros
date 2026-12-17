@@ -59,6 +59,10 @@ namespace Rpg.Combat
         [SerializeField] private float barExitSeconds = 0.12f;
         [Tooltip("Secondi per riallineare le barre nemiche rimaste.")]
         [SerializeField] private float barMoveSeconds = 0.35f;
+        [Tooltip("Pixel di scorrimento verso il centro della barra del combattente di turno.")]
+        [SerializeField] private float activeShiftX = 28f;
+        [Tooltip("Secondi per lo scorrimento della barra del combattente di turno.")]
+        [SerializeField] private float activeShiftSeconds = 0.2f;
 
         [Header("Colori")]
         [SerializeField] private Color healthyColor = new Color(0.7f, 1f, 0.1f);
@@ -76,6 +80,7 @@ namespace Rpg.Combat
         private readonly List<Bar> _bars = new List<Bar>();
         private readonly List<Bar> _enemyBars = new List<Bar>();
         private RectTransform _enemyPanel;
+        private Combatant _activeCombatant;
         private bool _built;
 
         private void Awake()
@@ -86,14 +91,27 @@ namespace Rpg.Combat
 
         private void OnEnable()
         {
-            if (runner != null) runner.BattleCreated += OnBattleCreated;
+            if (runner != null)
+            {
+                runner.BattleCreated += OnBattleCreated;
+                runner.TurnPresented += OnTurnPresented;
+            }
             DefeatFade.Faded += OnCombatantFaded;
         }
 
         private void OnDisable()
         {
-            if (runner != null) runner.BattleCreated -= OnBattleCreated;
+            if (runner != null)
+            {
+                runner.BattleCreated -= OnBattleCreated;
+                runner.TurnPresented -= OnTurnPresented;
+            }
             DefeatFade.Faded -= OnCombatantFaded;
+        }
+
+        private void OnTurnPresented(Combatant actor)
+        {
+            _activeCombatant = actor;
         }
 
         /// <summary>Costruisce le barre prima del primo turno, cosi' anche il primo colpo si anima.</summary>
@@ -114,7 +132,7 @@ namespace Rpg.Combat
 
             for (int i = 0; i < _bars.Count; i++) Refresh(_bars[i]);
 
-            UpdateEnemyLayout();
+            UpdateLayout();
         }
 
         private void Build(IReadOnlyList<Combatant> combatants)
@@ -270,27 +288,47 @@ namespace Rpg.Combat
             }
         }
 
-        /// <summary>Fa scorrere le barre nemiche verso l'alto a destra; quella uscita si spegne.</summary>
-        private void UpdateEnemyLayout()
+        /// <summary>Allinea le barre: le nemiche salgono, quella uscita scorre via, l'attiva scivola verso il centro.</summary>
+        private void UpdateLayout()
         {
-            if (_enemyBars.Count == 0) return;
+            if (_bars.Count == 0) return;
 
             float step = labelHeight + barHeight + rowSpacing;
             float exitSeconds = Mathf.Max(0.01f, barExitSeconds);
             float moveSeconds = Mathf.Max(0.01f, barMoveSeconds);
-            int index = 0;
+            float shiftSeconds = Mathf.Max(0.01f, activeShiftSeconds);
+            float shiftSpeed = Mathf.Abs(activeShiftX) / shiftSeconds;
+            int enemyIndex = 0;
 
-            for (int i = 0; i < _enemyBars.Count; i++)
+            for (int i = 0; i < _bars.Count; i++)
             {
-                Bar bar = _enemyBars[i];
+                Bar bar = _bars[i];
                 if (bar.Row == null) continue;
 
                 Vector2 position = bar.Row.anchoredPosition;
-                float targetX = bar.Leaving ? bar.LeaveX : 0f;
-                float targetY = bar.Leaving ? position.y : -index * step;
-                if (!bar.Leaving) index++;
+                float targetX = 0f;
+                float targetY = position.y;
 
-                position.x = Mathf.MoveTowards(position.x, targetX, (barWidth + marginX) * Time.deltaTime / exitSeconds);
+                if (bar.Enemy)
+                {
+                    if (bar.Leaving)
+                    {
+                        targetX = bar.LeaveX;
+                    }
+                    else
+                    {
+                        targetY = -enemyIndex * step;
+                        enemyIndex++;
+                        if (bar.Combatant == _activeCombatant) targetX = -activeShiftX;
+                    }
+                }
+                else if (bar.Combatant == _activeCombatant)
+                {
+                    targetX = activeShiftX;
+                }
+
+                float speedX = bar.Leaving ? (barWidth + marginX) / exitSeconds : shiftSpeed;
+                position.x = Mathf.MoveTowards(position.x, targetX, speedX * Time.deltaTime);
                 position.y = Mathf.MoveTowards(position.y, targetY, step * Time.deltaTime / moveSeconds);
                 bar.Row.anchoredPosition = position;
 

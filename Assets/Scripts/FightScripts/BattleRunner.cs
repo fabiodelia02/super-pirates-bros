@@ -65,12 +65,28 @@ namespace Rpg.Combat
         [Tooltip("Secondi in cui il messaggio di vittoria resta a schermo prima del cambio scena.")]
         public float victoryMessageSeconds = 3f;
 
+        [Header("Baule di vittoria")]
+        [Tooltip("Oggetto 3D del baule piazzato in scena. Vuoto: cerca un oggetto chiamato 'Chest'.")]
+        public Transform victoryChest;
+
+        [Tooltip("Nome esatto dell'oggetto del baule cercato in scena quando 'Victory Chest' e' vuoto.")]
+        public string victoryChestName = "Chest";
+
+        [Tooltip("Nome dello stato Animator da riprodurre. Vuoto: usa lo stato predefinito.")]
+        public string chestAnimationState = "";
+
+        [Tooltip("Secondi di attesa se il baule non ha un'animazione.")]
+        public float chestFallbackSeconds = 0.8f;
+
         public BattleSystem Battle { get; private set; }
         public Team? Winner { get; private set; }
         public bool IsRunning { get; private set; }
 
         public event Action<string> LogAdded;
         public event Action<Combatant> TurnChanged;
+
+        /// <summary>Scatta quando il turno inizia davvero: dopo i messaggi dell'azione precedente.</summary>
+        public event Action<Combatant> TurnPresented;
         public event Action<Team?> BattleFinished;
 
         /// <summary>Scatta quando il motore e' pronto, prima del primo turno: la UI si aggancia qui.</summary>
@@ -78,13 +94,24 @@ namespace Rpg.Combat
 
         private readonly Dictionary<Combatant, CharacterAnimator> _animators = new Dictionary<Combatant, CharacterAnimator>();
         private readonly Dictionary<Combatant, GameObject> _bodies = new Dictionary<Combatant, GameObject>();
+        private Transform _chest;
 
         private TaskCompletionSource<IBattleAction> _pendingPlayerAction;
         private string _earlyUseMessage;
+        private Combatant _pendingPresentedActor;
 
         private void Awake()
         {
             if (sfx == null) sfx = GetComponent<BattleSfx>();
+
+            _chest = FindChest();
+            if (_chest != null)
+            {
+                Animator[] animators = _chest.GetComponentsInChildren<Animator>(true);
+                for (int i = 0; i < animators.Length; i++) animators[i].enabled = false;
+                if (_chest.gameObject.activeSelf) _chest.gameObject.SetActive(false);
+            }
+            else Debug.Log("[Battle] Nessun oggetto '" + victoryChestName + "' in scena: nessun baule a fine fight.");
         }
 
         private void Start()
@@ -121,6 +148,7 @@ namespace Rpg.Combat
             IsRunning = true;
             _pendingPlayerAction = null;
             _earlyUseMessage = null;
+            _pendingPresentedActor = null;
 
             try
             {
@@ -163,6 +191,16 @@ namespace Rpg.Combat
             {
                 PlayIdle(actor);
                 if (TurnChanged != null) TurnChanged(actor);
+
+                // Lo scorrimento del turno parte solo quando i messaggi dell'azione precedente sono finiti.
+                if (messageView == null || !messageView.IsShowing)
+                {
+                    if (TurnPresented != null) TurnPresented(actor);
+                }
+                else
+                {
+                    _pendingPresentedActor = actor;
+                }
             };
             Battle.ActionResolved += OnActionResolved;
             Battle.BattleEnded += winner => { if (BattleFinished != null) BattleFinished(winner); };
@@ -427,18 +465,104 @@ namespace Rpg.Combat
         {
             while (DefeatFade.AnyRunning) await Task.Yield();
 
-            if (messageView == null || !Winner.HasValue) return;
+            if (!Winner.HasValue) return;
 
             if (Winner.Value == Team.Player)
             {
+                await PlayChestAsync();
+
+                if (messageView == null) return;
                 await ShowLevelUpsAsync();
                 await messageView.ShowForSecondsAsync("Victory!", victoryMessageSeconds);
             }
-            else
+            else if (messageView != null)
             {
                 messageView.Enqueue("Defeat...");
                 await messageView.WaitUntilIdleAsync();
             }
+        }
+
+        private Transform FindChest()
+        {
+            if (victoryChest != null) return victoryChest;
+            if (string.IsNullOrEmpty(victoryChestName)) return null;
+
+            Scene scene = SceneManager.GetActiveScene();
+            GameObject[] roots = scene.GetRootGameObjects();
+            for (int i = 0; i < roots.Length; i++)
+            {
+                Transform[] all = roots[i].GetComponentsInChildren<Transform>(true);
+                for (int j = 0; j < all.Length; j++)
+                    if (string.Equals(all[j].name, victoryChestName, StringComparison.OrdinalIgnoreCase)) return all[j];
+            }
+            return null;
+        }
+
+        /// <summary>Attiva il baule nel punto in scena, riproduce l'animazione e aspetta la fine.</summary>
+        private async Task PlayChestAsync()
+        {
+            if (_chest == null) return;
+            _chest.gameObject.SetActive(true);
+
+            float duration = chestFallbackSeconds;
+
+            Animator animator = _chest.GetComponentInChildren<Animator>(true);
+            if (animator != null && animator.runtimeAnimatorController != null)
+            {
+                animator.enabled = true;
+                animator.Rebind();
+                animator.Update(0f);
+
+                if (!string.IsNullOrEmpty(chestAnimationState))
+                {
+                    int stateHash = Animator.StringToHash(chestAnimationState);
+                    if (animator.HasState(0, stateHash)) animator.Play(stateHash, 0, 0f);
+                    else Debug.LogWarning("[Battle] Stato Animator del baule non trovato: " + chestAnimationState);
+                }
+                else
+                {
+                    // Riparte sempre dall'inizio dello stato predefinito, anche se l'Animator era gia' passato da li'.
+                    AnimatorStateInfo current = animator.GetCurrentAnimatorStateInfo(0);
+                    if (current.fullPathHash != 0) animator.Play(current.fullPathHash, 0, 0f);
+                }
+
+                animator.Update(0f);
+                AnimatorStateInfo info = animator.GetCurrentAnimatorStateInfo(0);
+                float length = info.length;
+                float speed = info.speed > 0.0001f ? info.speed : 1f;
+                if (length > 0f) duration = length / speed;
+                else
+                {
+                    AnimationClip[] clips = animator.runtimeAnimatorController.animationClips;
+                    for (int i = 0; i < clips.Length; i++)
+                    {
+                        if (clips[i] != null) duration = Mathf.Max(duration, clips[i].length);
+                    }
+                }
+            }
+            else
+            {
+                Animation animation = _chest.GetComponentInChildren<Animation>(true);
+                if (animation != null)
+                {
+                    AnimationClip clip = animation.clip;
+                    if (clip == null)
+                    {
+                        foreach (AnimationState state in animation)
+                        {
+                            if (state != null && state.clip != null) { clip = state.clip; break; }
+                        }
+                    }
+                    if (clip != null)
+                    {
+                        animation.Play(clip.name);
+                        duration = clip.length;
+                    }
+                }
+            }
+
+            Debug.Log("[Battle] Baule di vittoria: animazione per " + duration + " secondi.");
+            if (duration > 0f) await WaitSeconds(duration);
         }
 
         /// <summary>Un livello per ogni personaggio della squadra, con il messaggio degli aumenti.</summary>
@@ -486,6 +610,13 @@ namespace Rpg.Combat
             if (messageView == null) return;
 
             await messageView.WaitUntilIdleAsync();
+
+            if (_pendingPresentedActor != null)
+            {
+                Combatant actor = _pendingPresentedActor;
+                _pendingPresentedActor = null;
+                if (TurnPresented != null) TurnPresented(actor);
+            }
         }
 
         /// <summary>Chiamato quando il messaggio di vittoria e' finito: pannello nero e poi carica la worldmap.</summary>

@@ -4,12 +4,13 @@ using UnityEngine.SceneManagement;
 
 public class Player : MonoBehaviour
 {
-    float speed = 5;
+    float speed = 10;
     Vector3[] waypoints = new Vector3[4];
     int currentWaypoint = 0;
     Vector3 targetPosition;
     bool isMoving = false;
     bool isTransitioning = false;
+    int finalWaypoint = -1;
     const int TRANSITION_PANEL_START = 2200;
 
     static int lastCompletedLevel = 0; //il livello appena completato diventa il waypoint di ritorno
@@ -27,6 +28,7 @@ public class Player : MonoBehaviour
     {
         // rotazione iniziale = nave rivolta verso destra (+X): da qui ricavo l'offset per puntare in qualsiasi direzione
         facingOffset = transform.rotation * Quaternion.Inverse(Quaternion.LookRotation(Vector3.right, Vector3.up));
+        finalWaypoint = -1;
 
         waypoints[0] = transform.position;
         waypoints[1] = GetLevelPosition("Level1");
@@ -109,9 +111,8 @@ public class Player : MonoBehaviour
             int clickedWaypoint = GetClickedWaypoint();
             if (clickedWaypoint > 0 && clickedWaypoint != currentWaypoint && CanMoveTo(clickedWaypoint))
             {
-                currentWaypoint = clickedWaypoint;
-                targetPosition = waypoints[currentWaypoint];
-                isMoving = true;
+                finalWaypoint = clickedWaypoint;
+                AdvanceRoute();
             }
         }
 
@@ -130,7 +131,7 @@ public class Player : MonoBehaviour
             if (Vector3.Distance(transform.position, targetPosition) < 0.01f)
             {
                 transform.position = targetPosition;
-                isMoving = false;
+                AdvanceRoute();
             }
         }
 
@@ -140,6 +141,22 @@ public class Player : MonoBehaviour
         {
             StartCoroutine(SlideAndLoad());
         }
+    }
+
+    // Passa al waypoint successivo della rotta: uno alla volta verso la destinazione scelta.
+    void AdvanceRoute()
+    {
+        if (finalWaypoint < 0 || currentWaypoint == finalWaypoint)
+        {
+            finalWaypoint = -1;
+            isMoving = false;
+            return;
+        }
+
+        int step = finalWaypoint > currentWaypoint ? 1 : -1;
+        currentWaypoint += step;
+        targetPosition = waypoints[currentWaypoint];
+        isMoving = true;
     }
 
     bool CanMoveTo(int targetWaypoint)
