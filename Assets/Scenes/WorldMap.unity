@@ -688,8 +688,8 @@ Transform:
   m_GameObject: {fileID: 803152103}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0.741446, z: 0.6710125, w: 0}
-  m_LocalPosition: {x: 8.75, y: -18.7, z: 8.3}
-  m_LocalScale: {x: 10.983354, y: 1, z: 6.7925}
+  m_LocalPosition: {x: 4, y: -23.1, z: 8.3}
+  m_LocalScale: {x: 12.077295, y: 1, z: 8.055225}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -1054,6 +1054,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Player
   transitionPanel: {fileID: 1777950482}
   transitionSpeed: 3000
+  turnSpeed: 360
 --- !u!54 &1089211105
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -1169,7 +1170,7 @@ Transform:
   m_GameObject: {fileID: 1089211103}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0.7071068, z: 0, w: 0.7071068}
-  m_LocalPosition: {x: -24.1, y: -0.21, z: -0}
+  m_LocalPosition: {x: -27.2, y: -0.21, z: -0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -1318,13 +1319,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1125956233}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.46351102, y: -0, z: -0, w: 0.8860911}
-  m_LocalPosition: {x: 6.49, y: 34.19, z: -30.27}
+  m_LocalRotation: {x: 0.43471035, y: -0, z: -0, w: 0.9005704}
+  m_LocalPosition: {x: 7.45, y: 34.19, z: -34.61}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 55.228, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 51.534, y: 0, z: 0}
 --- !u!114 &1125956237
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1453,8 +1454,8 @@ Transform:
   m_GameObject: {fileID: 1490191768}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -1, z: 0, w: 0}
-  m_LocalPosition: {x: 3.7, y: -0.9, z: -3.8099995}
-  m_LocalScale: {x: 7.7841153, y: 1, z: 5}
+  m_LocalPosition: {x: 3.7, y: -0.9, z: -13.7}
+  m_LocalScale: {x: 12.948749, y: 1.1439482, z: 9.035836}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -1481,7 +1482,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: fadc8e7ec2723364682ba210c34abb3f, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 20.7
+      value: 23.2
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: fadc8e7ec2723364682ba210c34abb3f, type: 3}
       propertyPath: m_LocalPosition.y
@@ -1489,7 +1490,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: fadc8e7ec2723364682ba210c34abb3f, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -22.1
+      value: -24.7
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: fadc8e7ec2723364682ba210c34abb3f, type: 3}
       propertyPath: m_LocalRotation.w
@@ -1704,7 +1705,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 8997dfd5f2aa6424aa9dca36b53526f8, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -29.3
+      value: -32.4
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 8997dfd5f2aa6424aa9dca36b53526f8, type: 3}
       propertyPath: m_LocalPosition.y
@@ -1855,6 +1856,97 @@ Canvas:
   m_SortingLayerID: 0
   m_SortingOrder: 0
   m_TargetDisplay: 0
+--- !u!1 &1888888100
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1888888101}
+  - component: {fileID: 1888888102}
+  m_Layer: 0
+  m_Name: OverworldMusic
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1888888101
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1888888100}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1888888102
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1888888100}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d94a1f3c7e5b4d2fa8c6e1b3f9d2a7c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::OverworldMusic
+  music: {fileID: 8300000, guid: baa3e1f898be7994f8cb49eab7566047, type: 3}
+  volume: 0.5
+--- !u!1 &1888888300
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1888888301}
+  - component: {fileID: 1888888302}
+  m_Layer: 0
+  m_Name: LevelIndicators
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1888888301
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1888888300}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1888888302
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1888888300}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d3f9a2c5e8b4f1a9c6d2e7b8a4f1c35, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LevelIndicators
+  targetDiameter: 1.6
 --- !u!1001 &1992513046
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1877,7 +1969,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5bef15873347d8e42a9570f059607971, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 36.68
+      value: 39.18
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5bef15873347d8e42a9570f059607971, type: 3}
       propertyPath: m_LocalPosition.y
@@ -1885,7 +1977,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5bef15873347d8e42a9570f059607971, type: 3}
       propertyPath: m_LocalPosition.z
-      value: -9.13
+      value: -11.7300005
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5bef15873347d8e42a9570f059607971, type: 3}
       propertyPath: m_LocalRotation.w
@@ -2118,97 +2210,6 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 6ddc5307dd46a0f4c915d6a867ade59f, type: 3}
---- !u!1 &1888888100
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1888888101}
-  - component: {fileID: 1888888102}
-  m_Layer: 0
-  m_Name: OverworldMusic
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1888888101
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1888888100}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1888888102
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1888888100}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d94a1f3c7e5b4d2fa8c6e1b3f9d2a7c4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::OverworldMusic
-  music: {fileID: 8300000, guid: baa3e1f898be7994f8cb49eab7566047, type: 3}
-  volume: 0.5
---- !u!1 &1888888300
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1888888301}
-  - component: {fileID: 1888888302}
-  m_Layer: 0
-  m_Name: LevelIndicators
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &1888888301
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1888888300}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1888888302
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1888888300}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 7d3f9a2c5e8b4f1a9c6d2e7b8a4f1c35, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::LevelIndicators
-  targetDiameter: 1.6
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
